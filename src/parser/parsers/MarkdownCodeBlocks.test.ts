@@ -227,6 +227,22 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
       expect(parser.parse("```inline``` at line start")).toEqual([]);
     });
 
+    it("does not open a block on an inline span that ends a line", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("End with a span ```x```")).toEqual([]);
+      expect(parser.parse("End with a span ```x```\nmore prose")).toEqual([]);
+      expect(
+        parser.parse("Wrap inline code like ```x```\n```js\nconst a = 1;\n```")
+      ).toEqual([{ language: "js", code: "const a = 1;\n" }]);
+    });
+
+    it("still accepts a glued opening fence after shorter inline code", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("Use `foo` then ```json\n{}\n```")).toEqual([
+        { language: "json", code: "{}\n" },
+      ]);
+    });
+
     it("accepts a closing fence glued to the last code line", () => {
       const parser = new MarkdownCodeBlocksParser();
       const markdown = '```json\n{"a":1}```\n\nThen:\n```js\nx\n```';

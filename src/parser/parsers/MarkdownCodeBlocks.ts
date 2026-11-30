@@ -70,6 +70,17 @@ function parseGluedOpeningFence(
   while (runStart > 0 && line[runStart - 1] === char) runStart--;
   const length = start - runStart;
   if (length < 3) return null;
+  // An earlier run of the same length means this run closes an inline span
+  // ("wrap it like ```x```"), the way CommonMark pairs code spans.
+  for (let i = 0; i < runStart; ) {
+    if (line[i] !== char) {
+      i++;
+      continue;
+    }
+    const runBegin = i;
+    while (i < runStart && line[i] === char) i++;
+    if (i - runBegin === length) return null;
+  }
   return { fence: { char, length, indent: 0 }, language };
 }
 

@@ -67,10 +67,14 @@ The answer is 42.
 
 :::
 
-The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guessing when the response doesn't contain exactly one number:
+The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guessing. In the default `"extract"` mode:
 
-- No number found (`"I don't know"`) → `No numeric value found in input.` (`context.reason: "no_numeric_value"`)
-- More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`) → `Multiple numeric values found in input.` (`context.reason: "ambiguous_number"`, with `context.matchCount`)
+- No number found (`"I don't know"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`.
+- More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`): `Multiple numeric values found in input.` with `context.reason: "ambiguous_number"` and `context.matchCount`.
+
+In `"exact"` mode, any response that isn't a single bare number throws `Input is not an exact numeric value.` The reason is `"not_exact"` (with `context.matchCount`) when the response contains a number, and `"no_numeric_value"` when it doesn't. When exactly one number is surrounded by text (`"5 dollars"`), the message and `context.resolution` also suggest switching to `"extract"`.
+
+In both modes, an empty or whitespace-only response throws `No numeric value found in input.` with `context.reason: "empty_input"`.
 
 Thousands separators are understood: `"1,234"` parses to `1234`. If you expect several numbers, use [`listToArray`](#list-to-array) or [`json`](#json) instead.
 

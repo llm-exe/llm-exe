@@ -45,9 +45,10 @@ function parseOpeningFence(
 const GLUED_FENCE_LANGUAGE = /^[\w+#.-]*$/;
 
 // LLMs sometimes glue the opening fence to prose ("Here it is: ```json").
-// Accept that only when the fence ends the line with at most a one-word
-// language, so prose that mentions ``` or a stringified JSON body doesn't
-// open a block.
+// Accept that only for backticks (the old regex never matched tildes, and
+// prose like "Wait for it~~~" is common), and only when the fence ends the
+// line with at most a one-word language, so prose that mentions ``` or a
+// stringified JSON body doesn't open a block.
 function parseGluedOpeningFence(
   line: string,
 ): { fence: Fence; language: string } | null {
@@ -63,7 +64,7 @@ function parseGluedOpeningFence(
   }
   const language = line.slice(start, end);
   const char = line[start - 1];
-  if ((char !== "`" && char !== "~") || !GLUED_FENCE_LANGUAGE.test(language)) {
+  if (char !== "`" || !GLUED_FENCE_LANGUAGE.test(language)) {
     return null;
   }
   let runStart = start - 1;
@@ -114,9 +115,9 @@ function stripIndent(line: string, indent: number): string {
  * Fences follow CommonMark: a line starting with 3+ backticks or tildes opens
  * a block, `language` is the first word of the info string, and the block
  * closes at a line of the same character at least as long. Two non-CommonMark
- * forms that LLMs emit are also accepted: an opening fence glued to the end of
- * a prose line ("Here it is: ```json") and a closing fence glued to the end of
- * the last code line ("}```").
+ * forms that LLMs emit are also accepted: an opening backtick fence glued to
+ * the end of a prose line ("Here it is: ```json") and a closing fence glued to
+ * the end of the last code line ("}```").
  */
 export class MarkdownCodeBlocksParser extends BaseParser<
   { language: string; code: string }[]

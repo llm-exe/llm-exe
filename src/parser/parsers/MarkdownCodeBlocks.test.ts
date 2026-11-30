@@ -227,6 +227,15 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
       expect(parser.parse("```inline``` at line start")).toEqual([]);
     });
 
+    it("does not open a block on prose that ends in ~~~", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("Wait for it~~~")).toEqual([]);
+      expect(parser.parse("Thanks so much~~~\nHere you go")).toEqual([]);
+      expect(parser.parse("~~~js\nx\n~~~")).toEqual([
+        { language: "js", code: "x\n" },
+      ]);
+    });
+
     it("does not open a block on an inline span that ends a line", () => {
       const parser = new MarkdownCodeBlocksParser();
       expect(parser.parse("End with a span ```x```")).toEqual([]);

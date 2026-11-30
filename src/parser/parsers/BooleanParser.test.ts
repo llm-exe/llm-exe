@@ -178,6 +178,21 @@ describe("llm-exe:parser/BooleanParser", () => {
         });
       }
     });
+
+    it("reports the number of matched tokens as matchCount", () => {
+      const parser = new BooleanParser({ match: "extract" });
+      let error: LlmExeError | undefined;
+      try {
+        parser.parse("yes, no, and true");
+      } catch (e) {
+        error = e as LlmExeError;
+      }
+      expect(error).toBeInstanceOf(LlmExeError);
+      expect(error?.context).toMatchObject({
+        reason: "ambiguous_boolean",
+        matchCount: 3,
+      });
+    });
   });
 
   it("does not include input excerpts in error context by default", () => {

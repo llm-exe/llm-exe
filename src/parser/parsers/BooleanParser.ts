@@ -125,7 +125,7 @@ export class BooleanParser extends BaseParser<boolean> {
             reason: "ambiguous_boolean",
             expected: "one boolean value",
             match: this.match,
-            matchCount: values.length,
+            matchCount: matches.length,
             ...this.getInputErrorContext(text),
           },
         });

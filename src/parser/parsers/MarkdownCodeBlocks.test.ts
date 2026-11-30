@@ -159,4 +159,98 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
       });
     }
   });
+
+  describe("CommonMark fences (#960)", () => {
+    it.each([
+      ["```c++\nint x = 1;\n```", "c++"],
+      ["```c#\nint x = 1;\n```", "c#"],
+      ["```objective-c\nx\n```", "objective-c"],
+      ["```f#\nx\n```", "f#"],
+      ['```js title="a.js"\nx\n```', "js"],
+      ["```python \nx\n```", "python"],
+      ["``` ts\nx\n```", "ts"],
+    ])("reads the language from the info string in %p", (markdown, language) => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse(markdown)).toEqual([
+        { language, code: expect.any(String) },
+      ]);
+      expect(parser.parse(markdown)[0].code).not.toBe("");
+    });
+
+    it("accepts CRLF line endings and keeps them in the code", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("```python\r\nprint(1)\r\n```")).toEqual([
+        { language: "python", code: "print(1)\r\n" },
+      ]);
+    });
+
+    it("accepts tilde fences", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("~~~js\nx\n~~~")).toEqual([
+        { language: "js", code: "x\n" },
+      ]);
+    });
+
+    it("does not close a backtick block on a tilde fence", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("```md\n~~~\n```")).toEqual([
+        { language: "md", code: "~~~\n" },
+      ]);
+    });
+
+    it("ignores ``` inside a code line", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse('```js\nconst fence = "```";\n```')).toEqual([
+        { language: "js", code: 'const fence = "```";\n' },
+      ]);
+    });
+
+    it("pairs a four-backtick fence with its own closer", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("````md\n```js\nx\n```\n````")).toEqual([
+        { language: "md", code: "```js\nx\n```\n" },
+      ]);
+    });
+
+    it("strips the opening fence's indentation from code lines", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      const markdown =
+        "1. Install:\n   ```bash\n   npm i\n     --save\n   ```\n2. Done";
+      expect(parser.parse(markdown)).toEqual([
+        { language: "bash", code: "npm i\n  --save\n" },
+      ]);
+    });
+
+    it("returns [] for prose that mentions ```", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("Use ``` to open a code block.")).toEqual([]);
+      expect(parser.parse("```inline``` at line start")).toEqual([]);
+    });
+
+    it("accepts a closing fence glued to the last code line", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      const markdown = '```json\n{"a":1}```\n\nThen:\n```js\nx\n```';
+      expect(parser.parse(markdown)).toEqual([
+        { language: "json", code: '{"a":1}' },
+        { language: "js", code: "x\n" },
+      ]);
+    });
+
+    it("accepts an opening fence glued to the end of a prose line", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      expect(parser.parse("Sure! ```json\n{}\n```")).toEqual([
+        { language: "json", code: "{}\n" },
+      ]);
+      expect(parser.parse("Here it is:```c++\nint x;\n```")).toEqual([
+        { language: "c++", code: "int x;\n" },
+      ]);
+    });
+
+    it("scans a long run of backticks in linear time", () => {
+      const parser = new MarkdownCodeBlocksParser();
+      const started = Date.now();
+      expect(parser.parse(`x ${"`".repeat(100000)} y`)).toEqual([]);
+      expect(Date.now() - started).toBeLessThan(1000);
+    });
+  });
 });

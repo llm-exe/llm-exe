@@ -87,6 +87,7 @@ export type ResponseErrorContext = {
 export type ParserSchemaValidationContext = BaseErrorContext &
   ResponseErrorContext & {
     parser?: string;
+    reason?: string;
     schemaErrors?: unknown;
     outputExcerpt?: string;
   };

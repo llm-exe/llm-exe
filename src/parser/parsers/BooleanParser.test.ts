@@ -228,6 +228,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     [true, "boolean"],
     [1, "number"],
     [{ yes: true }, "object"],
+    [["yes"], "array"],
   ])("throws parser.invalid_input for runtime %s input", (input, received) => {
     const parser = new BooleanParser();
     try {
@@ -236,6 +237,9 @@ describe("llm-exe:parser/BooleanParser", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");
+      expect((e as LlmExeError).message).toEqual(
+        `Invalid input. Expected string. Received ${received}.`,
+      );
       expect((e as LlmExeError).context).toEqual({
         operation: "BooleanParser.parse",
         parser: "boolean",

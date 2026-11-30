@@ -59,7 +59,7 @@ export class BooleanParser extends BaseParser<boolean> {
   parse(text: string, _attributes?: Record<string, any>) {
     if (typeof text !== "string") {
       throw new LlmExeError(
-        `Invalid input. Expected string. Received ${text === null ? "null" : typeof text}.`,
+        `Invalid input. Expected string. Received ${text === null ? "null" : Array.isArray(text) ? "array" : typeof text}.`,
         {
           code: "parser.invalid_input",
           context: {
@@ -67,7 +67,12 @@ export class BooleanParser extends BaseParser<boolean> {
             parser: "boolean",
             reason: "invalid_input_type",
             expected: "string",
-            received: text === null ? "null" : typeof text,
+            received:
+              text === null
+                ? "null"
+                : Array.isArray(text)
+                  ? "array"
+                  : typeof text,
           },
         },
       );

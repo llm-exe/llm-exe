@@ -1,4 +1,4 @@
-import { createLlmExecutor } from "@/executor";
+import { createLlmExecutor, createLlmFunctionExecutor } from "@/executor";
 import { useLlm } from "@/llm";
 import { BaseLlmOutput } from "@/llm/output/base";
 import { createParser } from "@/parser";
@@ -207,6 +207,81 @@ describe("llm-exe:executor handlerOutput retention when parsing fails", () => {
       expect(metas[1].handlerOutput).toBeUndefined();
       expect(metas[1].output).toBeUndefined();
       expect(metas[1].errorMessage).toBe("upstream timeout");
+    });
+  });
+
+  // LlmExecutorWithFunctions reaches the same BaseExecutor.execute path, but
+  // through LlmFunctionParser, which hands a text-only response to the inner
+  // parser. Pin that the response survives an inner-parser failure there too.
+  describe("tool-calling executor", () => {
+    const functions = [
+      {
+        name: "getWeather",
+        description: "Get the weather for a city",
+        parameters: {
+          type: "object",
+          properties: { city: { type: "string" } },
+          required: ["city"],
+        },
+      },
+    ];
+
+    function buildFunctionExecutor(hooks: Record<string, any>) {
+      const executor = createLlmFunctionExecutor(
+        {
+          llm,
+          prompt: createChatPrompt("Return JSON or call a tool."),
+          parser: createParser("json"),
+        },
+        { hooks }
+      );
+      jest.spyOn(executor, "handler").mockResolvedValue(
+        BaseLlmOutput({
+          stopReason: "stop",
+          usage,
+          content: [{ type: "text" as const, text: "I am not JSON." }],
+        })
+      );
+      return executor;
+    }
+
+    it("keeps the completed response on onError and onComplete when the inner parser throws", async () => {
+      let onErrorMeta: any = null;
+      let onCompleteMeta: any = null;
+      let onSuccessCalls = 0;
+
+      const executor = buildFunctionExecutor({
+        onError(meta: any) {
+          onErrorMeta = meta;
+        },
+        onComplete(meta: any) {
+          onCompleteMeta = meta;
+        },
+        onSuccess() {
+          onSuccessCalls++;
+        },
+      });
+
+      const error = await executor
+        .execute({}, { functions, functionCall: "auto" })
+        .then(
+          () => null,
+          (err: any) => err
+        );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toBe("Invalid JSON input.");
+      expect(error.code).toBe("parser.parse_failed");
+      expect(onSuccessCalls).toBe(0);
+
+      for (const meta of [onErrorMeta, onCompleteMeta]) {
+        expect(meta.handlerOutput).toBeDefined();
+        expect(meta.handlerOutput.getResult().usage).toEqual(usage);
+        expect(meta.handlerOutput.getResult().stopReason).toBe("stop");
+        expect(meta.handlerOutput.getResultText()).toBe("I am not JSON.");
+        expect(meta.output).toBeUndefined();
+        expect(meta.errorMessage).toBe("Invalid JSON input.");
+      }
     });
   });
 });

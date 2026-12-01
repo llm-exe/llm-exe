@@ -19,10 +19,9 @@ export const ESCALATED_EFFORT_MIN_MAX_TOKENS = 65536;
 // This list is matched with `matchesModel`, so "claude-fable-5" also covers
 // "claude-fable-5-1" and "claude-fable-5-2". That is load-bearing for Fable
 // 5.1 and 5.2: they think adaptively whether or not the caller sets `effort`,
-// so the sampling params
-// must be dropped regardless of `effort`, which is exactly what an entry here
-// does, since `modelRejectsSamplingParams` is checked before
-// `effortEnablesThinking` in both sampling transforms below.
+// so the sampling params must be dropped regardless of `effort`, which is
+// exactly what an entry here does, since `modelRejectsSamplingParams` is
+// checked before `effortEnablesThinking` in both sampling transforms below.
 const MODELS_REJECTING_SAMPLING_PARAMS = [
   "claude-opus-5",
   "claude-opus-4-7",

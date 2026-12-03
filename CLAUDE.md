@@ -32,7 +32,7 @@ The executor is the glue. It binds a prompt + LLM + parser into a single typed a
 
 ```typescript
 const executor = createLlmExecutor({
-  llm: useLlm("openai.gpt-4o-mini"),         // provider.model — one interface, any backend
+  llm: useLlm("openai.gpt-6-luna"),          // provider.model — one interface, any backend
   prompt: createChatPrompt<{ text: string }>(  // Handlebars template — typed input
     "Summarize: {{text}}"
   ),
@@ -52,8 +52,8 @@ const result = await executor.execute({ text: "..." });
 - `.format(data)` renders the template — type-checked against the generic
 
 ### LLM
-- **Shorthand** (typed): `useLlm("openai.gpt-4o-mini")` — curated, explicitly supported models with full type support
-- **Options-based** (flexible): `useLlm("openai.chat.v1", { model: "gpt-4o" })` — generic provider interface + model in options. Lets users use any model the provider supports without us needing to ship a new shorthand.
+- **Shorthand** (typed): `useLlm("openai.gpt-6-luna")` — curated, explicitly supported models with full type support
+- **Options-based** (flexible): `useLlm("openai.chat.v1", { model: "gpt-6-luna" })` — generic provider interface + model in options. Lets users use any model the provider supports without us needing to ship a new shorthand.
 - Returns a normalized interface: `.call(prompt)` → `OutputResult` with `.getResultText()`
 - Built-in retries and timeouts
 - All responses normalized to `OutputResult` regardless of provider

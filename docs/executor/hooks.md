@@ -106,6 +106,9 @@ executor.on("onComplete", (exec) => console.log(exec.output ?? exec.error?.messa
 | `executorMetadata.type`            | all hooks                            | Type of executor (e.g. `"llm-executor"`)         |
 | `executorMetadata.created`         | all hooks                            | Timestamp when the executor was created (ms since epoch) |
 | `executorMetadata.executions`      | all hooks                            | Number of times this executor has run            |
+| `executorMetadata.llm`             | all hooks (LLM executors)            | The LLM's `getMetadata()`: options such as `model` and `maxTokens`, plus `timeout`, `numOfAttempts` and request `metrics`. API keys are removed (see below) |
+
+`executorMetadata.llm` is passed to every hook, so provider credentials are kept out of it. Any option whose name matches `/api_?key|secret|access_?key|password/i`, or that is used in the provider's request headers, is removed before hooks see it. This covers `openAiApiKey`, `anthropicApiKey`, `geminiApiKey`, `xAiApiKey`, `deepseekApiKey`, the AWS keys, and a custom `apiKeyMapping` key from `createOpenAiCompatibleConfiguration`.
 
 Hooks should be synchronous and lightweight. Errors thrown inside a hook are caught and collected by llm-exe. They do not affect the executor result.
 

@@ -183,15 +183,15 @@ const codeBlock = computed(() => {
   const provider = providers.value[activeProviderIdx.value]?.key || "openai";
   const model =
     providers.value[activeProviderIdx.value]?.models[activeModelIdx.value]
-      ?.id || "gpt-4o-mini";
+      ?.id || "gpt-6-luna";
   let code = props.code;
 
   const defaultModels = {
-    openai: "gpt-4o",
-    anthropic: "claude-opus-4",
-    google: "gemini-2.5-flash",
-    deepseek: "deepseek-chat",
-    xai: "grok-3",
+    openai: "gpt-6-luna",
+    anthropic: "claude-opus-5-5",
+    google: "gemini-3.8-flash",
+    deepseek: "deepseek-flash",
+    xai: "grok-4.7",
     ollama: "deepseek-r1",
     bedrock: "claude-3-sonnet-20240229-v1:0"
   };

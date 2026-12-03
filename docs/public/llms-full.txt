@@ -27,7 +27,7 @@ import {
   createLlmExecutor
 } from "llm-exe";
 
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna");
 
 // The first argument is the system message.
 // Add a user message that references your input variable.
@@ -89,7 +89,7 @@ const openai = new OpenAI({
 export async function YesOrNoBot(
   question: string
 ): Promise<{ response: string }> {
-  const model = "gpt-4o-mini";
+  const model = "gpt-6-luna";
 
   const messages: OpenAI.ChatCompletionMessageParam[] = [
     {
@@ -134,7 +134,7 @@ This example uses llm-exe to accomplish the same task.
 import * as llmExe from "llm-exe";
 
 export async function YesOrNoBot<I extends string>(input: I) {
-  const llm = llmExe.useLlm("openai.gpt-4o-mini");
+  const llm = llmExe.useLlm("openai.gpt-6-luna");
 
   const instruction = `You are not an assistant, I need you to reply with only 
   'yes' or 'no' as an answer to the question below. Do not explain yourself 
@@ -207,7 +207,7 @@ email addresses: <true or false if this type of PII is included>
 social security number: <true or false if this type of PII is included>
 credit card number: <true or false if this type of PII is included>`;
 
-  const llm = useLlm("openai.gpt-4o-mini");
+  const llm = useLlm("openai.gpt-6-luna");
   const prompt = createChatPrompt(instruction).addUserMessage(input);
   const parser = createParser("listToJson");
 
@@ -271,7 +271,7 @@ Use a provider-specific model shorthand to get full type support for that model'
 ```ts
 import { useLlm } from "llm-exe";
 
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna");
 ```
 
 ### Provider Key + Model Option
@@ -280,7 +280,7 @@ Use a generic provider key and specify the model in the options. This lets you u
 
 ```ts
 const llm = useLlm("openai.chat.v1", {
-  model: "gpt-4o",
+  model: "gpt-6-luna",
 });
 ```
 
@@ -307,7 +307,7 @@ See the individual provider pages for the exact option names and env var names.
 While you'll typically pass the LLM instance to an [executor](/executor/), you can also call it directly:
 
 ```ts
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna");
 const response = await llm.call(prompt);
 console.log(response.getResultText());
 ```
@@ -336,12 +336,63 @@ You can create custom LLM configurations using `useLlmConfiguration`. This allow
 
 See the [Custom Provider Configuration](/llm/custom) guide for details.
 
+## Token usage and prompt caching
+
+Read normalized usage from `response.getResult().usage` after `llm.call()`. In an
+executor hook, use `execution.handlerOutput?.getResult().usage`:
+
+```ts
+executor.on("onSuccess", (execution) => {
+  const usage = execution.handlerOutput?.getResult().usage;
+  if (!usage) return;
+  console.log({
+    input: usage.input_tokens,
+    output: usage.output_tokens,
+    total: usage.total_tokens,
+    cacheRead: usage.cache_read_input_tokens,
+    cacheWrite: usage.cache_creation_input_tokens,
+  });
+});
+```
+
+`input_tokens` includes cached input. The optional cache counts are a breakdown
+of that input, so **do not add them to `input_tokens` or `total_tokens` again**.
+An absent cache field means the provider did not report that count; an explicit
+zero means it reported no tokens in that category. These counts describe tokens,
+not prices, and reporting them does not enable caching.
+
+| Provider | Cache reads | Cache writes | Input accounting |
+| --- | --- | --- | --- |
+| Anthropic, including Anthropic-format Bedrock responses | `usage.cache_read_input_tokens` | `usage.cache_creation_input_tokens` | Add reads and writes to the provider's uncached `input_tokens`. |
+| OpenAI and compatible Chat Completions | `usage.prompt_tokens_details.cached_tokens` | `usage.prompt_tokens_details.cache_write_tokens`, when reported | Preserve the provider totals, which already include cached input. |
+| xAI | `usage.prompt_tokens_details.cached_tokens` | Only when reported in the compatible response | Preserve provider totals. |
+| DeepSeek | `usage.prompt_cache_hit_tokens`, falling back to `usage.prompt_tokens_details.cached_tokens` | Not inferred from cache misses | Preserve provider totals. |
+| Gemini | `usageMetadata.cachedContentTokenCount` | Not reported by this adapter | Preserve provider totals. |
+
+Anthropic's optional `usage.cache_creation` also preserves
+`ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`. These subdivide cache
+writes and must not be counted again. Bedrock header-only usage keeps the existing
+fallback totals without inventing cache counts. Other adapters leave cache fields
+absent when they do not report them.
+
+For cached Anthropic requests, this corrects earlier llm-exe releases that
+reported only uncached input and consequently understated total tokens. OpenAI,
+xAI, DeepSeek, and Gemini totals are unchanged. Provider totals can include other
+categories (for example, Gemini thoughts); the adapter preserves those totals.
+
+Provider references:
+[Anthropic accounting](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#tracking-cache-performance),
+[OpenAI usage fields](https://developers.openai.com/api/reference/resources/completions),
+[xAI cache usage](https://docs.x.ai/developers/advanced-api-usage/prompt-caching/usage-and-pricing),
+[DeepSeek usage fields](https://api-docs.deepseek.com/api/create-chat-completion/),
+and [Gemini UsageMetadata](https://ai.google.dev/api/generate-content#UsageMetadata).
+
 ---
 
 
 # Generic Options
 
-llm-exe attempts to normalize the inputs for various llm vendors, providing a single interface that can be used to interact with different models. While this is not always possible, since certain vendors may implement features that others don't support, either way only the allowed options make it to the respective api calls.
+llm-exe attempts to normalize the inputs for various llm vendors, providing a single interface that can be used to interact with different models. While this is not always possible, since certain vendors may implement features that others don't support, declared options are mapped to each provider. Use `extraBody` to pass additional raw request fields.
 
 ## Options
 
@@ -349,16 +400,19 @@ For a worked example of `timeout`, `numOfAttempts`, and `maxDelay` in a producti
 
 | Option        | Type             | Default   | Description                                                                                                |
 | ------------- | ---------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| timeout       | number           | 30000     | Max execution time of API call to the LLM, in milliseconds.                                                |
-| maxDelay      | number           | 5000      | Used for retry back-off. Max time to wait between attempts when timeout has been reached, in milliseconds. |
-| numOfAttempts | number           | 2         | Used for retry. How many attempts should be made before throwing error. Deterministic `configuration`, `prompt`, and `auth` errors are not retried — see [Retry Behavior](/misc/errors#retry-behavior). |
+| timeout       | number           | 30000     | Max execution time of API call to the LLM, in milliseconds. Must be finite and positive.                   |
+| maxDelay      | number           | 5000      | Maximum retry back-off delay in milliseconds. Must be finite and non-negative.                             |
+| numOfAttempts | number           | 2         | Total attempts, including the first call. Must be finite and positive. Client-side timeouts and deterministic `configuration`, `prompt`, and `auth` errors are not retried — see [Retry Behavior](/misc/errors#retry-behavior).                    |
 | jitter        | "none" \| "full" | none      | Used for retry back-off.                                                                                   |
 | temperature   | number           | undefined | Maps to provider-specific temperature parameter.                                                           |
 | maxTokens     | number           | undefined | Maps to provider-specific max tokens parameter.                                                            |
 | topP          | number           | undefined | Maps to provider-specific top_p parameter.                                                                 |
 | stopSequences | string[]         | undefined | Maps to provider-specific stop sequences parameter.                                                        |
-| effort        | string           | undefined | Maps to reasoning effort. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. Only sent for models that support reasoning effort; it is silently dropped elsewhere, and what it maps to differs per provider — see [OpenAI](/llm/openai#openai-specific-options), [Anthropic](/llm/anthropic#anthropic-specific-options), [Gemini](/llm/gemini#gemini-specific-options), [xAI](/llm/xai#xai-specific-options), and [Anthropic on Bedrock](/llm/bedrock/anthropic#bedrock-anthropic-options) (where the raised `max_tokens` ceiling can outrun the default `timeout`). |
+| effort        | string           | undefined | Maps to reasoning effort. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`; OpenAI additionally accepts `"none"` (gpt-5.1+), and DeepSeek V4 accepts `"low"`, `"high"`, `"max"`. Only sent for models that support reasoning effort; it is silently dropped elsewhere, and what it maps to differs per provider — see [OpenAI](/llm/openai#openai-specific-options), [Anthropic](/llm/anthropic#anthropic-specific-options), [Gemini](/llm/gemini#gemini-specific-options), [xAI](/llm/xai#xai-specific-options), and [Anthropic on Bedrock](/llm/bedrock/anthropic#bedrock-anthropic-options) (where the raised `max_tokens` ceiling can outrun the default `timeout`). |
+| extraBody     | Record<string, unknown> | undefined | Raw LLM request body fields, shallow-merged after provider and executor mappings, before serialization/signing. Explicit fields win; nested objects replace mapped objects in full. |
 | stream        | boolean \| null  | null      | Note: Not supported yet.                                                                                   |
+
+`timeout`, `maxDelay`, and `numOfAttempts` are checked when you call `useLlm()`. A negative number, `NaN`, `Infinity`, or a non-number throws an `LlmExeError` with code `configuration.incompatible_options` (`context.option` names the bad option). `timeout` and `numOfAttempts` must also be greater than `0`; `maxDelay: 0` is allowed and means no wait between attempts. Leave an option unset (or `null`) to get its default. When `timeout` is reached, the in-flight HTTP request is aborted.
 
 > [!NOTE]
 > Different vendors will allow (and may require) additional options.
@@ -384,18 +438,22 @@ When using OpenAi models, llm-exe will make POST requests to `https://api.openai
 
 ```ts
 const llm = useLlm("openai.chat.v1", {
-  model: "gpt-4o", // specify a model
+  model: "gpt-6-luna", // specify a model
 });
 ```
 
 ### OpenAi Chat By Model
 
 ```ts
-const llm = useLlm("openai.gpt-4o", {
+const llm = useLlm("openai.gpt-6-luna", {
   // other options,
-  // no model needed, using gpt-4o
+  // no model needed, using gpt-6-luna
 });
 ```
+
+::: warning Deprecated shorthands
+`openai.gpt-4o`, `openai.gpt-4o-mini`, `openai.gpt-4.1` and `openai.gpt-4.1-mini` are deprecated. OpenAI shuts these models down on **2027-01-14**. The shorthands still resolve, but the first use of each one emits a Node.js `DeprecationWarning` (code `LLM_EXE_DEPRECATED`). Switch to `openai.gpt-6-luna`. To keep calling one of these models until the shutdown, use `useLlm("openai.chat.v1", { model: "gpt-4o" })`.
+:::
 
 <ImportModelNames provider="openai" />
 
@@ -427,9 +485,18 @@ In addition to the [generic options](/llm/generic), the following options are Op
 | frequencyPenalty | number  | undefined   | Maps to `frequency_penalty`. See OpenAI Docs                   |
 | logitBias        | object  | undefined   | Maps to `logit_bias`. See OpenAI Docs                          |
 | useJson          | boolean | undefined   | When `true`, sets `response_format` to `json_object`           |
-| effort           | string  | undefined   | Maps to `reasoning_effort`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. Only sent for OpenAI reasoning models — any model whose name starts with `gpt-5`, `o3`, or `o4`; on any other model, or for a value outside that list, it is silently dropped. |
+| effort           | string  | undefined   | Maps to `reasoning_effort`. Valid values: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`. Only sent for OpenAI reasoning models — any model whose name starts with `gpt-5`, `gpt-6`, `o3`, or `o4`; on any other model, or for a value outside that list, it is silently dropped. `"none"` is accepted by gpt-5.1 through gpt-5.6 and by `gpt-6-luna`; it is rejected with a 400 by the original `gpt-5`, `gpt-5-mini`, and `gpt-5-nano` (floor `"minimal"`), and by `gpt-6-astra`, `gpt-6.1-sol`, `o3`, and `o4-mini` (floor `"low"`). `gpt-6-luna` still rejects `"minimal"`, like the other gpt-6 models. |
 
 See [OpenAI API Reference](https://platform.openai.com/docs/api-reference/chat) for details on these parameters.
+
+::: warning Reasoning models (`gpt-5*`, `gpt-6*`, `o3*`, `o4*`) rewrite `maxTokens`, `temperature`, and `topP`
+OpenAI's reasoning models reject the legacy Chat Completions parameters, so llm-exe adjusts the request for any model whose name starts with `gpt-5`, `gpt-6`, `o3`, or `o4`:
+
+- **`maxTokens` is sent as `max_completion_tokens`** instead of `max_tokens`. Reasoning models return a 400 on `max_tokens` (`Use 'max_completion_tokens' instead`). Non-reasoning models (`gpt-4o`, `gpt-4.1`, ...) still receive `max_tokens`.
+- **`temperature` and `topP` are dropped unless `effort` is `"none"`.** Reasoning models only accept the default sampling values while reasoning is active; gpt-5.5, gpt-5.6, gpt-6, and the o-series reject them even when `reasoning_effort` is omitted. Pass `effort: "none"` on gpt-5.1 through gpt-5.6 or on `gpt-6-luna` to keep them. There is no way to keep them on `gpt-6-astra`, `gpt-6.1-sol`, `o3`, or `o4-mini`: those models reject non-default sampling values and also reject `"none"`, so llm-exe always drops them there.
+
+Both rules are specific to the OpenAI provider. The xAI and DeepSeek providers, which share the same mapper, forward these parameters unchanged.
+:::
 
 ---
 
@@ -500,12 +567,13 @@ llm-exe ships typed shorthands for the most common Gemini models so you do not h
 | `google.gemini-3.5-flash-lite` | `gemini-3.5-flash-lite`  |
 | `google.gemini-3.6-flash`      | `gemini-3.6-flash`       |
 | `google.gemini-3.7-flash`      | `gemini-3.7-flash`       |
-| `google.gemini-2.5-flash`      | `gemini-2.5-flash`       |
+| `google.gemini-3.8-flash`      | `gemini-3.8-flash`       |
 | `google.gemini-2.5-flash-lite` | `gemini-2.5-flash-lite`  |
-| `google.gemini-2.5-pro`        | `gemini-2.5-pro`         |
+
+Google now serves requests for `gemini-3.5-flash` with `gemini-3.6-flash`, and requests for `gemini-3.7-flash` with `gemini-3.8-flash` (the response's `modelVersion` names the model that answered). It has announced no shutdown date for either, so both shorthands keep working without a deprecation warning. For new code, use `google.gemini-3.8-flash`.
 
 ::: warning Gemini 2.5 access
-Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. Google says these models are not deprecated and will keep being served, so llm-exe doesn't warn on them. For a new project, use a 3.x shorthand.
+Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. `google.gemini-2.5-flash` and `google.gemini-2.5-pro` are also deprecated (see the table below), and llm-exe warns on them. `google.gemini-2.5-flash-lite` is not deprecated. For a new project, use a 3.x shorthand.
 :::
 
 ### Deprecated shorthands
@@ -515,6 +583,8 @@ when used. Migrate to an active shorthand above.
 
 | Shorthand                      | Default model           | Status                                                     |
 | ------------------------------ | ----------------------- | ---------------------------------------------------------- |
+| `google.gemini-2.5-flash`      | `gemini-2.5-flash`      | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.5-flash-lite`, a Flash-Lite model. Migrate to `google.gemini-3.8-flash` to stay on the Flash tier. |
+| `google.gemini-2.5-pro`        | `gemini-2.5-pro`        | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.8-flash`, a Flash-tier model. Migrate to `google.gemini-3.8-flash`. llm-exe has no Pro-tier Gemini shorthand yet (#812). |
 | `google.gemini-2.0-flash`      | `gemini-2.0-flash`      | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-2.0-flash-lite` | `gemini-2.0-flash-lite` | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-1.5-pro`        | `gemini-1.5-pro`        | Shut down on 2025-09-29 — requests will fail at the API      |
@@ -525,16 +595,16 @@ when used. Migrate to an active shorthand above.
 
 ```ts
 const llm = useLlm("google.chat.v1", {
-  model: "gemini-3.5-flash", // specify a model
+  model: "gemini-3.8-flash", // specify a model
 });
 ```
 
 ### Gemini Chat By Model
 
 ```ts
-const llm = useLlm("google.gemini-3.5-flash", {
+const llm = useLlm("google.gemini-3.8-flash", {
   // other options,
-  // no model needed, using gemini-3.5-flash
+  // no model needed, using gemini-3.8-flash
 });
 ```
 
@@ -563,21 +633,10 @@ In addition to the generic options, the following options are Gemini-specific an
 | ------------ | ------ | ---------------- | -------------------------------------------------------------------- |
 | model        | string | —                | The model to use. Must be specified when using `google.chat.v1`. See Google Gemini Docs |
 | geminiApiKey | string | undefined        | API key for Google. See [authentication](/llm/gemini#authentication) |
-| effort       | string | undefined        | Maps to `thinkingConfig.thinkingBudget`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. Only sent for `gemini-2.5-pro`, `gemini-2.5-flash`, and `gemini-2.5-flash-lite`; on any other model, or for a value outside that list, it is silently dropped. |
-
-::: warning `effort` and the Gemini 3.x shorthands
-The model list `effort` checks against covers only the three 2.5 models above —
-all of which are deprecated. That means `effort` is currently **dropped** on
-every active shorthand (`google.gemini-3.1-flash-lite`, `google.gemini-3.5-flash`,
-`google.gemini-3.5-flash-lite`, `google.gemini-3.6-flash`,
-`google.gemini-3.7-flash`). There is no error or warning — the request simply
-goes out without `thinkingConfig.thinkingBudget`.
-
-Tracked in [llm-exe#781](https://github.com/llm-exe/llm-exe/issues/781).
-:::
+| effort       | string | undefined        | Maps to `generationConfig.thinkingConfig.thinkingBudget`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`, sent as budgets of 1024, 1024, 8192, and 24576 tokens. Sent for every Gemini 2.5 or later model, including all the 3.x shorthands; dropped on earlier models or for a value outside that list. |
 
 > [!NOTE]
-> The Gemini provider currently maps `model`, `geminiApiKey`, and `effort`. Generic options like `temperature`, `maxTokens`, and `topP` are not mapped to the Gemini API at this time.
+> Besides `model`, `geminiApiKey`, and `effort`, the Gemini provider maps the [generic options](/llm/generic) `temperature`, `topP`, `maxTokens` (sent as `maxOutputTokens`), and `stopSequences`, all under `generationConfig`.
 
 See [Google Gemini API Reference](https://ai.google.dev/gemini-api/docs) for details.
 
@@ -657,9 +716,9 @@ In addition to the [generic options](/llm/generic), the following options are av
 > [!NOTE]
 > The Bedrock Anthropic provider maps a subset of the direct [Anthropic provider](/llm/anthropic) options. `temperature`, `topK`, `stopSequences`, `metadata`, and `serviceTier` are not mapped for the Bedrock variant at this time.
 >
-> **`effort` and sampling params:** `effort` maps to `output_config.effort` and adaptive/extended `thinking`, identical to the direct provider, including the Opus 4.7 / 4.8 `high` -> `xhigh` escalation, which raises the default `max_tokens` to 65536 when you do not set it. `topP` is dropped for the models that 400 on sampling parameters (Opus 4.7, 4.8, and 5; Sonnet 5; Fable 5).
+> **`effort` and sampling params:** `effort` maps to `output_config.effort` and adaptive/extended `thinking`, identical to the direct provider, including the Opus 4.7 / 4.8 `high` -> `xhigh` escalation, which raises the default `max_tokens` to 65536 when you do not set it. `topP` is dropped for the models that 400 on sampling parameters (Opus 4.7, 4.8, and 5; Sonnet 5; Haiku 5.5; Fable 5 and 5.1). The model list and `effort` mapping are shared with the direct provider. See the [Anthropic provider options](/llm/anthropic) for the full per-model table.
 >
-> **Timeout on the escalated path:** the raised 65536 ceiling can let an `xhigh` run exceed the default 30000ms `timeout` (llm-exe does not stream), and timeouts are retried (default `numOfAttempts` 2), costing a second billed attempt. Raise `timeout` when using `effort: "high"` on Opus 4.7 / 4.8.
+> **Timeout on the escalated path:** the raised 65536 ceiling can let an `xhigh` run exceed the default 30000ms `timeout` (llm-exe does not stream), and timeouts abort the request without retrying. The provider may already have started generating and can still bill for it. Raise `timeout` when using `effort: "high"` on Opus 4.7 / 4.8.
 >
 > Because `effort` enables thinking, and Anthropic disallows sampling parameters while thinking is active, llm-exe drops `topP` below `0.95` whenever `effort` enables thinking (and drops `temperature` / `topK` on the direct provider, which maps them). Pass `topP >= 0.95` if you need it. This applies to the direct provider as well.
 >
@@ -681,6 +740,8 @@ In addition to the [generic options](/llm/generic), the following options are av
 > The geographic prefix (`us.`, `eu.`, `apac.`, `us-gov.`) is understood, so a cross-region profile is gated for `effort` exactly like the bare foundation model id.
 >
 > **ARN types and `effort` (easy to miss):** the model-specific behavior below — `effort` / `thinking`, the Opus 4.7 / 4.8 escalation, and the `topP` drop — is selected by matching the Claude model name. llm-exe can recover that name from an `inference-profile/` or `foundation-model/` ARN, because those embed the model id. The other ARN types (`provisioned-model/`, `custom-model/`, `application-inference-profile/`) carry an **opaque** id, so no gate matches: the request is still dispatched, but `effort` is silently ignored and `topP` is not dropped. If you point at a provisioned throughput or application inference profile ARN and need this behavior, pass the tuning options explicitly rather than relying on `effort`.
+>
+> **Assistant prefills:** the 4.6+/5 generation (Opus 4.6 / 4.7 / 4.8 / 5, Sonnet 4.6 / 5, Haiku 5.5, Fable 5 / 5.1) rejects a prompt whose **last** message has the `assistant` role, on Bedrock as on the direct API. llm-exe logs a `console.warn` for this case and still sends the request, which returns the 400. On Bedrock the check reads the Claude model name out of the id (`us.anthropic.…`, `inference-profile/` and `foundation-model/` ARNs). Opaque ARNs (`provisioned-model/`, `custom-model/`, `application-inference-profile/`) carry no model name, so they get no warning. Drop the trailing assistant message, or use a 4.5-generation model, which still supports prefills.
 >
 > **Forced `tool_choice`:** `functionCall: "any"` (or a named tool) is incompatible with extended thinking (the 4.5 `enabled` path) on both providers, and llm-exe throws a clear error for it. Note Bedrock additionally rejects a forced `tool_choice` with **adaptive** thinking — which the direct API accepts — so combining `effort` with `functionCall: "any"` on an adaptive model returns a 400 from Bedrock; use `functionCall: "auto"` there.
 
@@ -861,6 +922,10 @@ const llm = useLlm("ollama.deepseek-r1", {
 
 <ImportModelNames provider="ollama" />
 
+::: warning Cloud models
+`ollama.glm-5.3` and `ollama.glm-5.3-flash` are Ollama cloud models (they resolve to the `:cloud` tag, which is the only tag Ollama publishes for them). They still go through your local Ollama daemon, but the daemon has to be signed in to ollama.com first: run `ollama signin`. Without that, requests fail even though the model name is valid.
+:::
+
 ## Configuration
 
 By default, llm-exe connects to `http://localhost:11434`. To use a different Ollama endpoint, set the `OLLAMA_ENDPOINT` environment variable.
@@ -895,9 +960,18 @@ llm-exe ships typed shorthands for the most common Deepseek models so you do not
 | Shorthand              | Default model        |
 | ---------------------- | -------------------- |
 | `deepseek.chat.v1`     | _none — set `model`_ |
-| `deepseek.chat`        | `deepseek-chat`      |
-| `deepseek.v4-flash`    | `deepseek-v4-flash`  |
+| `deepseek.flash`       | `deepseek-flash`     |
 | `deepseek.v4-pro`      | `deepseek-v4-pro`    |
+
+### Deprecated shorthands
+
+These shorthands still resolve, but emit a [deprecation warning](/llm/deprecations)
+when used. Migrate to an active shorthand above.
+
+| Shorthand           | Default model       | Status                                                                                                                                         |
+| ------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deepseek.chat`     | `deepseek-chat`     | Dropped from DeepSeek's docs but still served. Migrate to `deepseek.flash`, which runs in thinking mode by default and needs a larger `maxTokens` |
+| `deepseek.v4-flash` | `deepseek-v4-flash` | DeepSeek retired the model behind this id. The id is still accepted, and requests are served by DeepSeek-V4.1-Flash. Migrate to `deepseek.flash` |
 
 ## Basic Usage
 
@@ -905,23 +979,16 @@ llm-exe ships typed shorthands for the most common Deepseek models so you do not
 
 ```ts
 const llm = useLlm("deepseek.chat.v1", {
-  model: "deepseek-chat", // specify a model
+  model: "deepseek-flash", // specify a model
 });
 ```
 
 ### Deepseek Chat By Model
 
 ```ts
-const llm = useLlm("deepseek.chat", {
+const llm = useLlm("deepseek.flash", {
   // other options,
-  // no model needed, using deepseek-chat model
-});
-```
-
-```ts
-const llm = useLlm("deepseek.v4-flash", {
-  // other options,
-  // no model needed, using deepseek-v4-flash model
+  // no model needed, using deepseek-flash model
 });
 ```
 
@@ -962,9 +1029,34 @@ In addition to the generic options, the following options are Deepseek-specific 
 | frequencyPenalty | number  | undefined     | Maps to `frequency_penalty`. See Deepseek Docs                 |
 | logitBias        | object  | undefined     | Maps to `logit_bias`. See Deepseek Docs                        |
 | useJson          | boolean | undefined     | When `true`, sets `response_format` to `json_object`           |
-| effort           | string  | undefined     | Maps to `reasoning_effort`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. Currently not supported by Deepseek models and will be silently ignored. |
+| effort           | string  | undefined     | Maps to `reasoning_effort`. Valid values: `"low"`, `"high"`, `"max"`. Sent for `deepseek-flash`, `deepseek-v4-pro`, and legacy `deepseek-v4-*` ids; ignored for `deepseek-chat`. |
 
 See [Deepseek API Reference](https://api-docs.deepseek.com/) for details on these parameters.
+
+## Thinking and provider-specific body fields
+
+Disable thinking with `extraBody`:
+
+```ts
+const llm = useLlm("deepseek.flash", {
+  extraBody: { thinking: { type: "disabled" } },
+});
+```
+
+To control thinking effort instead, set `effort: "low"`, `"high"`, or `"max"`.
+See [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/).
+
+`extraBody` accepts raw request fields and is shallow-merged after normal options
+and executor schema/tool mappings. Its fields take precedence; nested objects are
+replaced in full. See [generic options](/llm/generic).
+
+## Schema-typed JSON
+
+A JSON parser with a schema requests `response_format: { type: "json_object" }`
+on DeepSeek's chat completions endpoint, which does not support `json_schema`.
+The parser retains TypeScript inference and validates the response locally by
+default. Include instructions for the expected JSON shape in your prompt;
+JSON mode does not enforce that shape on the server.
 
 ---
 
@@ -996,7 +1088,7 @@ const customLlm = useLlmConfiguration({
       required: [true, "API key is required"],
     },
     model: {
-      default: "gpt-4o-mini",
+      default: "gpt-6-luna",
     },
     temperature: {
       default: 0.7,
@@ -1035,10 +1127,11 @@ const customLlm = useLlmConfiguration({
 });
 
 // Use it like any other LLM
+// apiKey and model are accepted because the config declares them under `options`
 const llm = customLlm({
   apiKey: process.env.CUSTOM_API_KEY,
-  model: "gpt-4o",
-} as any); // Note: Use 'as any' for custom options that aren't in base types
+  model: "gpt-6-luna",
+});
 
 const response = await llm.call("Hello, how are you?");
 console.log(response.getResultText());
@@ -1118,7 +1211,7 @@ const proxiedLlm = useLlmConfiguration({
       default: () => crypto.randomUUID(),
     },
     model: {
-      default: "gpt-4o-mini",
+      default: "gpt-6-luna",
     },
   },
   
@@ -1250,6 +1343,9 @@ const llm = useLlmConfiguration(config);
 - **apiKeyMapping** ([string, string]): Tuple of `[optionName, envVarName]`
   - First element: the option name users will use (e.g., `apiKey`)
   - Second element: environment variable to read from (or empty string if no default)
+- **isReasoningModel** (optional): `(model: string) => boolean`; `effort` is sent as `reasoning_effort` only for models it accepts (defaults to none)
+- **reasoningEfforts** (optional): `readonly string[]` of accepted `effort` values (defaults to `minimal`, `low`, `medium`, `high`)
+- **mapOptions** (optional): Executor-option mappings (`jsonSchema`, `functions`, `functionCall`) that replace the OpenAI defaults of the same name; unspecified mappings keep the defaults
 - **transformResponse** (optional): Custom response transformer (defaults to OpenAI format)
 
 #### What's Included
@@ -1377,11 +1473,11 @@ Custom providers work seamlessly with executors:
 import { useLlmConfiguration, createLlmExecutor, createChatPrompt, createParser } from "llm-exe";
 
 const customLlm = useLlmConfiguration({
-  // ... your config
+  // ... your config, with `apiKey` declared under `options`
 });
 
 const executor = createLlmExecutor({
-  llm: customLlm({ apiKey: process.env.API_KEY } as any),
+  llm: customLlm({ apiKey: process.env.API_KEY }),
   prompt: createChatPrompt(`Analyze: {{text}}`),
   parser: createParser("json"),
 });
@@ -1419,16 +1515,32 @@ const mockLlm = useLlmConfiguration({
 
 ## Important Notes
 
-1. **Custom options require type assertion**: When passing custom options that aren't in the base types, use `as any`:
+1. **Custom options are typed from the config**: every key you declare under `options` is accepted by the returned factory without a cast. Keys that neither the config nor a built-in provider declares are rejected. The values are typed `unknown`.
    ```typescript
-   const llm = customLlm({ customOption: "value" } as any);
+   const customLlm = useLlmConfiguration({
+     // ...
+     options: { region: {} },
+   });
+   const llm = customLlm({ region: "us-east-1" }); // no cast needed
    ```
+   This inference needs TypeScript to infer the config type, so don't pass an explicit type argument (`useLlmConfiguration<"openai.chat.v1">(config)`). With one, custom keys are rejected again.
 
 2. **Transform functions are required**: You must implement your own `transformResponse` function to map the provider's response format to llm-exe's standard format.
 
 3. **Headers must be valid JSON**: The `headers` property expects a JSON string, not an object.
 
 4. **Template variables**: Both `endpoint` and `headers` support `{{variable}}` placeholders that will be replaced with values from the options.
+
+## Custom Configuration Behavior
+
+Custom configurations are used throughout execution: their endpoint, headers,
+body mappings, executor-option mappings, and response transformer are preserved,
+even when the key matches a built-in configuration. Custom keys do not need registry
+entries. Custom options must be declared in `config.options` to reach mappings.
+
+For raw provider body fields, use the generic `extraBody` option. It is applied
+last, with shallow replacement semantics, and does not need a `mapBody` entry.
+
 ---
 
 
@@ -1469,6 +1581,42 @@ Prompts can validate that required template variables and helpers are available 
 
 See [Prompt Validation](/prompt/validation).
 
+## Prompt Options
+
+`createChatPrompt()`, `createPrompt()`, and the `ChatPrompt` / `TextPrompt` constructors all take an optional options object as the last argument.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `helpers` | `{ name: string; handler: function }[]` | `[]` | Handlebars helpers that only this prompt can use. See [Custom Helpers and Partials](/prompt/advanced). |
+| `partials` | `{ name: string; template: string }[]` | `[]` | Handlebars partials that only this prompt can use. |
+| `validateInput` | `false \| "strict" \| "warn"` | `false` | Checks the `format()` input against the template's variables before rendering. See [Prompt Validation](/prompt/validation). |
+| `preFilters` | `((prompt: string) => string)[]` | `[]` | Functions that run on each message's raw template **before** rendering. |
+| `postFilters` | `((prompt: string) => string)[]` | `[]` | Functions that run on the rendered output **after** rendering. |
+| `replaceTemplateString` | `(...args: any[]) => string` | built-in Handlebars renderer | Replaces the renderer `format()` uses. Advanced; you rarely need it. |
+| `allowUnsafeUserTemplate` | `boolean` | `true` | **Chat prompts only.** Set to `false` to send `user` messages as literal text instead of rendering them as templates. Turn this off when user messages contain untrusted input. |
+
+## Prompt Classes
+
+The factory functions return instances of two exported classes. You can also construct the classes yourself, which is handy for `instanceof` checks or type annotations:
+
+```ts
+import { ChatPrompt, TextPrompt, createChatPrompt } from "llm-exe";
+
+const chat = new ChatPrompt<{ topic: string }>("Talk about {{topic}}.");
+// same as: createChatPrompt<{ topic: string }>("Talk about {{topic}}.")
+
+const text = new TextPrompt<{ topic: string }>("Talk about {{topic}}.", {
+  validateInput: "strict",
+});
+
+chat instanceof ChatPrompt; // true
+```
+
+| Class | Created by | `format()` returns | Constructor |
+| --- | --- | --- | --- |
+| `ChatPrompt<I>` | `createChatPrompt()`, `createPrompt("chat")` | `IChatMessages` (an array of messages) | `new ChatPrompt<I>(initialSystemMessage?, options?)` |
+| `TextPrompt<I>` | `createPrompt()`, `createPrompt("text")` | a `string` (typed as `string \| IChatMessages`, inherited from the base class) | `new TextPrompt<I>(initialMessage?, options?)` |
+
 ## Using Types with Prompts
 
 <GenericOutput example="prompt.basic.exampleTwo">
@@ -1483,7 +1631,7 @@ See [Prompt Validation](/prompt/validation).
 
 The other type of prompt is a chat prompt. The chat prompt can be used with chat-based models from any supported provider (OpenAI, Anthropic, Google, etc.).
 
-You create a chat prompt using `createPrompt("chat")` or `createChatPrompt()`.
+You create a chat prompt using `createPrompt("chat")` or `createChatPrompt()`. Both return a `ChatPrompt` instance; see [Prompt Classes](/prompt/#prompt-classes) and [Prompt Options](/prompt/#prompt-options).
 
 <GenericOutput example="prompt.chat.exampleCreateChatPrompt">
 
@@ -1539,7 +1687,7 @@ Validate the prompt. Makes sure there are no unresolved tokens. -->
 # Text Prompt
 The text prompt returns a single formatted string, useful for simple completion-style prompts or when you need the prompt as a plain string rather than structured chat messages.
 
-You create a prompt using `createPrompt()`.
+You create a prompt using `createPrompt()`, which returns a `TextPrompt` instance. To pass [prompt options](/prompt/#prompt-options), give them as the third argument: `createPrompt("text", message, options)`.
 
 <GenericOutput example="prompt.text.exampleCreateTextPrompt">
 
@@ -1756,7 +1904,7 @@ Website: www.example.com`,
 ];
 
 // pass in `{ helpers, partials }` when creating prompt.
-const prompt = createPrompt("text", "You are a cowboy.", { helpers, partials });
+const prompt = createChatPrompt("You are a cowboy.", { helpers, partials });
 ```
 
 ### 2. Register them globally
@@ -2032,7 +2180,7 @@ const parsed = parser.parse(exampleOutputFromLlm);
 ```
 
 ::: warning Schema validation is on by default
-When you provide a `schema`, the parser enforces it on the LLM's output by default (`validateSchema` defaults to `true`). Missing `required` fields or constraint violations throw `parser.schema_validation_failed` instead of returning a partial object, and defaults are applied **after** validation. Pass `validateSchema: false` to opt into filter/default-only behavior. See the [JSON parser reference](/parser/included-parsers.html#json) for details.
+When you provide a `schema`, the parser enforces it on the LLM's output by default (`validateSchema` defaults to `true`). Missing `required` fields or constraint violations throw `parser.schema_validation_failed` instead of returning a partial object, and defaults are applied **after** validation. Pass `validateSchema: false` to opt into filter/default-only behavior. See the [JSON parser reference](/parser/included-parsers#json) for details.
 :::
 
 ---
@@ -2041,6 +2189,17 @@ When you provide a `schema`, the parser enforces it on the LLM's output by defau
 # Default Included Parsers
 
 [[toc]]
+
+::: tip `match` defaults differ between parsers
+Several parsers take a `match` option, and their defaults are not the same. Check this table before you copy options from one parser to another.
+
+| Parser | Default `match` | Other values | Text around the value, e.g. `"Yes."` or `"The answer is 42."` |
+| --- | --- | --- | --- |
+| [`number`](#number-parser) | `"extract"` | `"exact"` | Accepted by default |
+| [`boolean`](#boolean-parser) | `"exact"` | `"extract"` | Throws by default. Pass `{ match: "extract" }` |
+| [`json`](#json) | `"exact"` | `"extract"` | Throws by default. Pass `{ match: "extract" }` |
+| [`stringExtract`](#string-extractor-parser) | `"word"` | `"substring"`, `"exact"` | Accepted when the enum value appears as a whole word |
+:::
 
 ## String Parser
 
@@ -2094,8 +2253,14 @@ The answer is 42.
 ## Boolean Parser
 
 `boolean`
-Parses a boolean value from the LLM response. Recognizes common truthy/falsy patterns like "true", "false", "yes", "no".
+Parses a boolean value from the LLM response. Recognizes the literals `true`/`false`, `yes`/`no`, `y`/`n`, and `1`/`0` (case-insensitive).
 Returns: boolean
+
+::: warning Default is `match: "exact"`
+Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
+
+In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
+:::
 
 ```ts
 const parser = createParser("boolean");
@@ -2391,7 +2556,15 @@ Options:
 | --- | --- | --- | --- |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. Use with [`defineSchema`](/parser/#defineschema) for full type inference. |
 | `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default — invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
-| `match` | `"exact" \| "extract"` | `"exact"` | `"exact"` parses the entire response as JSON. `"extract"` finds one JSON object or array in surrounding text. |
+| `match` | `"exact" \| "extract"` | `"exact"` | `"exact"` parses the entire response as JSON. `"extract"` finds one JSON object or array in surrounding text. A bracketed span that isn't valid JSON is skipped whole, so nothing nested inside it is returned: `{name: "x", tags: ["a"]}` throws instead of yielding `["a"]`. |
+
+::: warning Default is `match: "exact"`
+In `"exact"` mode the whole trimmed response must be JSON. A response that is **only** a fenced code block (tagged `` ```json `` or untagged) also works, because the fence is stripped first. Any text around the JSON, such as `` Sure! ```json {...}``` ``, throws `Invalid JSON input.` (`parser.parse_failed`). Pass `{ match: "extract" }` to pull the JSON out of surrounding text.
+
+The `Invalid JSON input.` error's `context` helps you debug it. `context.reason` is `"invalid_json"`. `context.errorPosition` is the character offset of the syntax error in the original response, when the runtime reports one. If the response holds exactly one complete JSON object or array inside other text, `context.resolution` suggests switching to `match: "extract"`. Truncated JSON never gets this hint.
+
+In `"extract"` mode, a response with more than one JSON object or array (`{"a":1} and {"b":2}`) throws `Multiple JSON values found in input.` rather than guessing. In both modes the root value must be an object or array, so a bare string or number such as `"hi"` throws.
+:::
 
 ::: warning
 Providing a `schema` enforces `required` fields by default. Input missing a required field throws rather than returning a partial object. Defaults are applied **after** validation, so a `default` does not satisfy a `required` field. Pass `validateSchema: false` only if you intentionally want the legacy strip-and-default behavior without `required` enforcement.
@@ -2456,7 +2629,7 @@ const emails = customParser.parse("Contact us at help@example.com", {} as any);
 
 // Or use it in an executor — the executor infers the return type
 const executor = createLlmExecutor({
-  llm: useLlm("openai.chat.v1", { model: "gpt-4o-mini" }),
+  llm: useLlm("openai.chat.v1", { model: "gpt-6-luna" }),
   prompt: createChatPrompt(`Extract all email addresses from: {{text}}`),
   parser: customParser,
 });
@@ -2488,7 +2661,7 @@ const sentimentParser = createCustomParser(
 );
 
 const executor = createLlmExecutor({
-  llm: useLlm("openai.chat.v1", { model: "gpt-4o-mini" }),
+  llm: useLlm("openai.chat.v1", { model: "gpt-6-luna" }),
   prompt: createChatPrompt(`Analyze sentiment of: {{text}}`),
   parser: sentimentParser,
 });
@@ -2631,7 +2804,8 @@ dialogue
 | `setFunctionCallMessage(input)` | Add a function call message (legacy format also supported). |
 | `setMessageTurn(user, assistant, system?)` | Add a complete turn (user + assistant + optional system). |
 | `setHistory(messages)` | Load an array of messages into the dialogue. |
-| `getHistory()` | Get all messages as an `IChatMessages` array. |
+| `getHistory()` | Get a copy of all messages as an `IChatMessages` array. Pushing to the copy doesn't change the dialogue. |
+| `resetValue()` | Clear the history back to empty, for example between requests when one dialogue is reused. |
 | `addFromOutput(output)` | Add messages from an LLM `OutputResult` or `BaseLlCall`. |
 
 ## Adding LLM output directly
@@ -2711,7 +2885,7 @@ An LLM executor's input and output types are determined by the prompt and parser
 ```typescript
 import { useLlm, createChatPrompt, createLlmExecutor } from "llm-exe";
 
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna");
 const instruction = `You are a customer support agent. Reply to the user's message.\n{{input}}`;
 const prompt = createChatPrompt<{ input: string }>(instruction);
 
@@ -2728,7 +2902,7 @@ const response = await executor.execute({ input: "Hello!" });
 ```typescript
 import { useLlm, createChatPrompt, createParser, createLlmExecutor } from "llm-exe";
 
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna");
 const instruction = `You are a customer support agent. Reply to the user's message as JSON.\n{{input}}`;
 const prompt = createChatPrompt<{ input: string }>(instruction);
 const parser = createParser("json");
@@ -2763,7 +2937,8 @@ If you need tool/function calling support, use `createLlmFunctionExecutor`. It e
 ```typescript
 import { useLlm, createChatPrompt, createLlmFunctionExecutor } from "llm-exe";
 
-const llm = useLlm("openai.gpt-4o-mini");
+// gpt-6-luna only accepts function tools with effort "none"
+const llm = useLlm("openai.gpt-6-luna", { effort: "none" });
 const prompt = createChatPrompt("You are a helpful assistant.");
 
 const executor = createLlmFunctionExecutor({
@@ -2822,8 +2997,12 @@ To take advantage of tool calling with OpenAI, Anthropic, and other providers th
 
 ## Basic Example
 
+::: tip Tool calls on gpt-6-luna
+OpenAI's Chat Completions API rejects function tools on `gpt-6-luna` unless reasoning effort is `"none"` (HTTP 400: "Function tools with reasoning_effort are not supported"). Pass `effort: "none"` as in the example below. Other models don't need it.
+:::
+
 ```ts{13,14,15,16,17,18,19,20,21,26,27}
-const llm = useLlm("openai.gpt-4o-mini");
+const llm = useLlm("openai.gpt-6-luna", { effort: "none" });
 const instruction = `You are walking through a maze.
 You must take one step at a time.
 Pick a direction to move.`;
@@ -2866,7 +3045,7 @@ The second argument to `execute()` controls tool calling for that call.
 | `functions` | `Array<{ name, description, parameters? }>` | `undefined` | The tools the LLM is allowed to call. `parameters` is a JSON Schema object describing the tool's arguments. |
 | `functionCall` | `"auto" \| "none" \| "any" \| { name: string }` | `undefined` | How the LLM should choose. `"auto"` lets it decide, `"none"` forbids tool calls, and `"any"` forces it to call some tool — these three work on every provider. `{ name }` (force one specific tool) is currently mapped only for Anthropic (direct and Bedrock; note Bedrock rejects a forced tool_choice combined with adaptive thinking). On Google it falls back to `"auto"`, and on OpenAI-compatible endpoints it is passed through unmapped, which the provider rejects. |
 | `functionCallStrictInput` | `boolean` | `false` | Enables strict schema adherence on providers that support it (OpenAI-compatible endpoints). Ignored elsewhere. |
-| `jsonSchema` | `Record<string, any>` | `undefined` | Optional JSON Schema for structured output. Mapped for OpenAI-compatible endpoints (OpenAI, xAI, Deepseek) only; silently ignored elsewhere. |
+| `jsonSchema` | `Record<string, any>` | `undefined` | Optional JSON Schema for structured output. Mapped to schema output for OpenAI and xAI; requests JSON mode on DeepSeek. Silently ignored elsewhere. |
 
 ::: tip
 Tool definitions are normalized internally, so the same `functions` array works across OpenAI, Anthropic, Google, xAI, and other providers that support tool calling.
@@ -2950,9 +3129,12 @@ Log the duration of every LLM call:
 const classifier = createLlmExecutor({ name: "classify-ticket", llm, prompt, parser });
 
 classifier.on("onComplete", (exec, meta) => {
-  logger.info(`${meta.name} finished in ${exec.end - exec.start}ms`, {
-    executions: meta.executions,
-  });
+  // start and end are typed number | null, so guard before subtracting
+  if (exec.start !== null && exec.end !== null) {
+    logger.info(`${meta.name} finished in ${exec.end - exec.start}ms`, {
+      executions: meta.executions,
+    });
+  }
 });
 ```
 
@@ -2971,7 +3153,7 @@ The executor still throws on failure — `onError` observes the error, it does n
 
 ### Hook Signature
 
-Every hook receives the same two arguments:
+Every hook receives two arguments:
 
 ```typescript
 type Hook = (
@@ -2982,27 +3164,112 @@ type Hook = (
 
 `executionMetadata` contains information about this specific execution (input, output, timings, and — for `onError` — the thrown error). `executorMetadata` contains information about the executor instance itself (id, type, name, total executions).
 
-| Field                              | Available on              | Description                                      |
-| ---------------------------------- | ------------------------- | ------------------------------------------------ |
-| `executionMetadata.input`          | all hooks                 | The input passed to `.execute()`                 |
-| `executionMetadata.output`         | `onSuccess`, `onComplete` | The parsed output returned by the executor       |
-| `executionMetadata.handlerInput`   | all hooks                 | The transformed input passed to the internal handler |
-| `executionMetadata.handlerOutput`  | `onSuccess`, `onComplete` | The raw handler output before parsing            |
-| `executionMetadata.error`          | `onError`, `onComplete`   | The thrown `Error` instance                      |
-| `executionMetadata.errorMessage`   | `onError`, `onComplete`   | Shortcut for `error.message`                     |
-| `executionMetadata.errorCategory`  | `onError`, `onComplete`   | Structured category for `LlmExeError` failures  |
-| `executionMetadata.errorCode`      | `onError`, `onComplete`   | Structured code for `LlmExeError` failures      |
-| `executionMetadata.errorContext`   | `onError`, `onComplete`   | Structured context for `LlmExeError` failures   |
-| `executionMetadata.hookErrors`     | later hooks               | Failures captured from earlier hook callbacks   |
-| `executionMetadata.start`          | all hooks                 | Execution start time (ms since epoch)            |
-| `executionMetadata.end`            | `onComplete`              | Execution end time (ms since epoch)              |
-| `executorMetadata.id`              | all hooks                 | Stable id of the executor                        |
-| `executorMetadata.name`            | all hooks                 | Name of the executor, if set                     |
-| `executorMetadata.type`            | all hooks                 | Type of executor (e.g. `"llm-executor"`)         |
-| `executorMetadata.created`         | all hooks                 | Timestamp when the executor was created (ms since epoch) |
-| `executorMetadata.executions`      | all hooks                 | Number of times this executor has run            |
+The metadata type is narrowed per event. In `onSuccess`, `output` is always set and typed as the parser's output, with no `| undefined`. In `onError`, `error` is always set. `onComplete` fires on both paths, so its fields stay optional. `errorCode` and the other structured error fields stay optional in `onError` too, because they are only set when the thrown error is an `LlmExeError`.
+
+To type a callback you define separately, use `ExecutorEventHookFunction<Event, Input, Output>`:
+
+```typescript
+import type { ExecutorEventHookFunction } from "llm-exe";
+
+const executor = createLlmExecutor({
+  llm: useLlm("openai.gpt-6-luna"),
+  prompt: createChatPrompt<{ text: string }>("Summarize: {{text}}"),
+  parser: createParser("string"),
+});
+
+const logSuccess: ExecutorEventHookFunction<"onSuccess", { text: string }, string> = (exec) => {
+  console.log(exec.output.length); // a string, no guard needed
+};
+
+executor.on("onSuccess", logSuccess);
+executor.on("onError", (exec) => console.error(exec.error.message));
+executor.on("onComplete", (exec) => console.log(exec.output ?? exec.error?.message));
+```
+
+| Field                              | Available on                         | Description                                      |
+| ---------------------------------- | ------------------------------------ | ------------------------------------------------ |
+| `executionMetadata.input`          | all hooks                            | The input passed to `.execute()`                 |
+| `executionMetadata.output`         | `onSuccess`, `onComplete`            | The parsed output returned by the executor       |
+| `executionMetadata.handlerInput`   | all hooks                            | The transformed input passed to the internal handler |
+| `executionMetadata.handlerOutput`  | `onSuccess`, `onError`, `onComplete` | The raw handler output before parsing — see [Reading usage after a parser failure](#reading-usage-after-a-parser-failure) |
+| `executionMetadata.error`          | `onError`, `onComplete`              | The thrown `Error` instance                      |
+| `executionMetadata.errorMessage`   | `onError`, `onComplete`              | Shortcut for `error.message`                     |
+| `executionMetadata.errorCategory`  | `onError`, `onComplete`              | Structured category for `LlmExeError` failures  |
+| `executionMetadata.errorCode`      | `onError`, `onComplete`              | Structured code for `LlmExeError` failures      |
+| `executionMetadata.errorContext`   | `onError`, `onComplete`              | Structured context for `LlmExeError` failures   |
+| `executionMetadata.hookErrors`     | later hooks                          | Failures captured from earlier hook callbacks   |
+| `executionMetadata.start`          | all hooks                            | Execution start time (ms since epoch)            |
+| `executionMetadata.end`            | `onComplete`                         | Execution end time (ms since epoch)              |
+| `executorMetadata.id`              | all hooks                            | Stable id of the executor                        |
+| `executorMetadata.name`            | all hooks                            | Name of the executor, if set                     |
+| `executorMetadata.type`            | all hooks                            | Type of executor (e.g. `"llm-executor"`)         |
+| `executorMetadata.created`         | all hooks                            | Timestamp when the executor was created (ms since epoch) |
+| `executorMetadata.executions`      | all hooks                            | Number of times this executor has run            |
 
 Hooks should be synchronous and lightweight. Errors thrown inside a hook are caught and collected by llm-exe. They do not affect the executor result.
+
+### Reading usage after a parser failure
+
+`handlerOutput` is recorded as soon as the handler resolves, *before* the parser
+runs. A parser failure therefore does not hide the response that the provider
+already billed you for — `onError` and `onComplete` still see it.
+
+This matters for cost accounting. If the model returns a billable response and
+your JSON parser then rejects it, the tokens were still spent, and
+`handlerOutput` is where you recover them:
+
+```typescript:no-line-numbers
+executor.on("onError", (exec) => {
+  // The provider call succeeded; only parsing failed.
+  const usage = exec.handlerOutput?.getResult().usage;
+  if (usage) {
+    metrics.recordTokens({
+      input: usage.input_tokens,
+      output: usage.output_tokens,
+      total: usage.total_tokens,
+      outcome: "parse-failed",
+    });
+  }
+});
+```
+
+Availability tracks how far the execution actually got, so `handlerOutput` is
+optional rather than guaranteed:
+
+| Execution reached                        | `handlerOutput` |
+| ---------------------------------------- | --------------- |
+| Prompt formatting threw                  | absent          |
+| Provider call threw (network, auth, 429) | absent          |
+| Provider responded, parser threw         | **present**     |
+| Provider responded, parser succeeded      | **present**     |
+
+Because a prompt or transport failure leaves it unset, it can be absent in
+`onComplete` too. Always guard with `?.` rather than assuming it is there.
+
+#### Prefer `onComplete` as a single accounting point
+
+`onComplete` runs on both the success and failure paths, which makes it the
+natural place to record usage exactly once:
+
+```typescript:no-line-numbers
+executor.on("onComplete", (exec, meta) => {
+  const usage = exec.handlerOutput?.getResult().usage;
+  if (!usage) return; // never reached the provider — nothing was billed
+
+  metrics.recordTokens({
+    executor: meta.name,
+    total: usage.total_tokens,
+    outcome: exec.error ? "failed" : "ok",
+  });
+});
+```
+
+Do not also record usage in `onSuccess` or `onError` if you are recording it in
+`onComplete`. All three fire for the same execution, so emitting from more than
+one hook double-counts the same response.
+
+Cache counts (`cache_read_input_tokens`, `cache_creation_input_tokens`) are
+included in `input_tokens` and are reported only by providers that return them.
 
 ### Hook Errors
 
@@ -3021,6 +3288,8 @@ executor.on("onComplete", (exec) => {
 Each hook error record includes the raw thrown value and `errorMessage`. If the thrown value is an `LlmExeError`, `errorCategory`, `errorCode`, `errorContext`, and `errorCause` are included.
 
 `onComplete` runs last. If an `onComplete` hook throws, there is no later hook where that failure can be surfaced in execution metadata.
+
+Async hooks are not awaited. If an `async` hook rejects, llm-exe catches the rejection so it cannot crash the process, but it does not appear in `hookErrors`, because the executor does not wait for the hook to settle. Set `LLM_EXE_DEBUG` to log these rejections, or catch errors inside the hook if you need to act on them.
 
 You can attach hooks:
 
@@ -3068,15 +3337,19 @@ Use `.once()` to add a hook that fires on the next execution only and then detac
 const executor = createLlmExecutor({ llm, prompt });
 
 executor.once("onComplete", (exec) => {
-  console.log(`first run took ${exec.end - exec.start}ms`);
+  if (exec.start !== null && exec.end !== null) {
+    console.log(`first run took ${exec.end - exec.start}ms`);
+  }
 });
 
 await executor.execute({});
 await executor.execute({}); // the once handler no longer fires
 ```
 
+To cancel a pending `.once()` before it fires, pass the same function to `.off()`.
+
 ::: tip
-Default behavior is to not add the same handler to the same hook more than once. There is also a per-event hook limit to prevent unbounded memory growth — if you hit it, remove unused hooks with `.off()` rather than piling on new ones.
+Default behavior is to not add the same handler to the same hook more than once. Each event also has a fixed limit of 100 hooks per executor, which catches code that registers a new hook on every request. Going past it throws an `LlmExeError` with code `executor.hook_limit_reached`. The limit can't be changed, so remove unused hooks with `.off()` or `.clearHooks()` instead.
 :::
 
 #### Clearing hooks
@@ -3109,17 +3382,19 @@ const counts = executor.getHookCount(); // { onSuccess: 0, onError: 0, onComplet
 
 #### Trace ID
 
-Use `.withTraceId()` to associate an executor with a trace identifier for observability. The trace ID is included in `executorMetadata` passed to hooks.
+Pass `traceId` when you call `execute()` to tag that call. The trace ID is included in the `executorMetadata` passed to hooks.
 
-```typescript{3}:no-line-numbers
+```typescript{7}:no-line-numbers
 const executor = createLlmExecutor({ llm, prompt });
-
-executor.withTraceId("req-abc-123");
 
 executor.on("onComplete", (exec, meta) => {
   console.log(meta.traceId); // "req-abc-123"
 });
+
+await executor.execute(input, { traceId: "req-abc-123" });
 ```
+
+`.withTraceId()` sets one trace ID for the whole executor instance. Don't rely on it for an executor shared across concurrent requests, because each call overwrites the others' ID. A per-call `traceId` takes precedence over it.
 
 ---
 
@@ -3138,7 +3413,7 @@ import { useLlm, createChatPrompt, createParser, createLlmExecutor } from "llm-e
 
 const executor = createLlmExecutor(
   {
-    llm: useLlm("openai.gpt-4o-mini"),
+    llm: useLlm("openai.gpt-6-luna"),
     prompt: createChatPrompt("Summarize: {{text}}"),
     parser: createParser("string"),
   },
@@ -3146,7 +3421,11 @@ const executor = createLlmExecutor(
     hooks: {
       onSuccess: (exec) => console.log("Result:", exec.output),
       onError: (exec) => console.error("Error:", exec.errorMessage),
-      onComplete: (exec) => console.log(`Done in ${exec.end - exec.start}ms`),
+      onComplete: (exec) => {
+        if (exec.start !== null && exec.end !== null) {
+          console.log(`Done in ${exec.end - exec.start}ms`);
+        }
+      },
     },
   }
 );
@@ -3420,7 +3699,7 @@ const searchCallable = createCallableExecutor({
 
 // Or wrap an existing LlmExecutor
 const summarizeExecutor = createLlmExecutor({
-  llm: useLlm("openai.chat.v1", { model: "gpt-4o-mini" }),
+  llm: useLlm("openai.chat.v1", { model: "gpt-6-luna" }),
   prompt: createChatPrompt("Summarize: {{input}}"),
   parser: createParser("string"),
 });
@@ -3767,7 +4046,7 @@ Once a `schema` is provided, `required` fields and type/constraint checks are en
 
 ```ts
 parser.parse(`{"thought": "I should go"}`);
-// throws: parser.schema_validation_failed — requires property "direction"
+// throws: parser.schema_validation_failed — instance requires property "direction"
 ```
 
 A couple of things to keep in mind:
@@ -3775,7 +4054,7 @@ A couple of things to keep in mind:
 - **Defaults are applied _after_ validation.** A `default` on a `required` property does **not** satisfy that requirement — if the LLM omits the field, validation still fails.
 - **Opt out with `validateSchema: false`.** This switches to filter/default-only behavior: unknown keys are stripped and defaults are applied, but `required` and constraints are **not** checked. Use it only if you intentionally want that looser behavior.
 
-See the [JSON parser reference](/parser/included-parsers.html#json) for the full option list.
+See the [JSON parser reference](/parser/included-parsers#json) for the full option list.
 
 ### Related
 

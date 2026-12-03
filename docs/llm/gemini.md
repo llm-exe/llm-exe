@@ -18,14 +18,12 @@ llm-exe ships typed shorthands for the most common Gemini models so you do not h
 | `google.gemini-3.6-flash`      | `gemini-3.6-flash`       |
 | `google.gemini-3.7-flash`      | `gemini-3.7-flash`       |
 | `google.gemini-3.8-flash`      | `gemini-3.8-flash`       |
-| `google.gemini-2.5-flash`      | `gemini-2.5-flash`       |
 | `google.gemini-2.5-flash-lite` | `gemini-2.5-flash-lite`  |
-| `google.gemini-2.5-pro`        | `gemini-2.5-pro`         |
 
 Google now serves requests for `gemini-3.5-flash` with `gemini-3.6-flash`, and requests for `gemini-3.7-flash` with `gemini-3.8-flash` (the response's `modelVersion` names the model that answered). It has announced no shutdown date for either, so both shorthands keep working without a deprecation warning. For new code, use `google.gemini-3.8-flash`.
 
 ::: warning Gemini 2.5 access
-Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. Google says these models are not deprecated and will keep being served, so llm-exe doesn't warn on them. For a new project, use a 3.x shorthand.
+Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. `google.gemini-2.5-flash` and `google.gemini-2.5-pro` are also deprecated (see the table below), and llm-exe warns on them. `google.gemini-2.5-flash-lite` is not deprecated. For a new project, use a 3.x shorthand.
 :::
 
 ### Deprecated shorthands
@@ -35,6 +33,8 @@ when used. Migrate to an active shorthand above.
 
 | Shorthand                      | Default model           | Status                                                     |
 | ------------------------------ | ----------------------- | ---------------------------------------------------------- |
+| `google.gemini-2.5-flash`      | `gemini-2.5-flash`      | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.5-flash-lite`, a Flash-Lite model. Migrate to `google.gemini-3.8-flash` to stay on the Flash tier. |
+| `google.gemini-2.5-pro`        | `gemini-2.5-pro`        | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.8-flash`, a Flash-tier model. Migrate to `google.gemini-3.8-flash`. llm-exe has no Pro-tier Gemini shorthand yet (#812). |
 | `google.gemini-2.0-flash`      | `gemini-2.0-flash`      | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-2.0-flash-lite` | `gemini-2.0-flash-lite` | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-1.5-pro`        | `gemini-1.5-pro`        | Shut down on 2025-09-29 — requests will fail at the API      |

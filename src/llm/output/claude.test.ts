@@ -174,6 +174,27 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
   });
 
   describe("malformed and mixed responses", () => {
+    it("skips a null content entry and keeps the valid blocks", () => {
+      const output = OutputAnthropicClaude3Chat({
+        ...mock,
+        content: [
+          null,
+          { type: "text", text: "after" },
+          undefined,
+          { type: "tool_use", id: "tu_1", name: "fn", input: { a: 1 } },
+        ],
+      } as any);
+      expect(output.content).toEqual([
+        { type: "text", text: "after" },
+        {
+          type: "function_use",
+          functionId: "tu_1",
+          name: "fn",
+          input: { a: 1 },
+        },
+      ]);
+    });
+
     it("skips unknown block types (thinking, server_tool_use) and keeps order", () => {
       const output = OutputAnthropicClaude3Chat({
         ...mock,

@@ -284,6 +284,55 @@ describe("OutputOpenAIChat", () => {
       expect(output.content).toEqual([]);
     });
 
+    it("skips a null tool_calls entry and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            null,
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: '{"a":1}' },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        {
+          type: "function_use",
+          functionId: "call_1",
+          name: "fn",
+          input: { a: 1 },
+        },
+      ]);
+    });
+
+    it("skips a tool call that has no function and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            { id: "call_0", type: "function" },
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: "{}" },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        { type: "function_use", functionId: "call_1", name: "fn", input: {} },
+      ]);
+    });
+
     it("handles an empty tool_calls array", () => {
       const output = withChoice({
         index: 0,

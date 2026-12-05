@@ -272,6 +272,26 @@ describe("llm-exe:parser/NumberParser", () => {
       const parser = new NumberParser();
       expect(() => parser.parse("answer--5 not 3")).toThrow(LlmExeError);
     });
+
+    it.each(["the answer is 1e400", "-1e400"])(
+      "throws invalid_number when %p overflows to Infinity",
+      (input) => {
+        const parser = new NumberParser();
+        let error: LlmExeError | undefined;
+        try {
+          parser.parse(input);
+        } catch (e) {
+          error = e as LlmExeError;
+        }
+        expect(error).toBeInstanceOf(LlmExeError);
+        expect(error?.code).toBe("parser.parse_failed");
+        expect(error?.message).toBe("Invalid numeric value found in input.");
+        expect(error?.context).toMatchObject({
+          reason: "invalid_number",
+          match: "extract",
+        });
+      },
+    );
   });
 });
 
@@ -375,6 +395,25 @@ describe("match: exact", () => {
     const parser = new NumberParser({ match: "exact" });
     expect(() => parser.parse("1,00,000")).toThrow(LlmExeError);
   });
+  it.each(["1e400", "-1e400"])(
+    "throws invalid_number when %p overflows to Infinity",
+    (input) => {
+      const parser = new NumberParser({ match: "exact" });
+      let error: LlmExeError | undefined;
+      try {
+        parser.parse(input);
+      } catch (e) {
+        error = e as LlmExeError;
+      }
+      expect(error).toBeInstanceOf(LlmExeError);
+      expect(error?.code).toBe("parser.parse_failed");
+      expect(error?.message).toBe("Invalid numeric value found in input.");
+      expect(error?.context).toMatchObject({
+        reason: "invalid_number",
+        match: "exact",
+      });
+    },
+  );
 });
 
 /**

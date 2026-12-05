@@ -125,15 +125,90 @@ describe("llm-exe:parser/BooleanParser", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
+      expect((e as LlmExeError).message).toBe(
+        "Input is not an exact boolean value.",
+      );
       expect((e as LlmExeError).context).toEqual({
         operation: "BooleanParser.parse",
         parser: "boolean",
-        reason: "unrecognized_boolean",
+        reason: "not_exact",
         expected: ["true", "false", "yes", "no", "y", "n", "1", "0"],
         match: "exact",
+        matchCount: 2,
         inputLength: 14,
       });
     }
+  });
+
+  it.each(["Yes.", "**Yes**", "Yes, definitely."])(
+    "uses reason not_exact with an extract hint for %p (#869)",
+    (input) => {
+      const parser = new BooleanParser();
+      let error: LlmExeError | undefined;
+      try {
+        parser.parse(input);
+      } catch (e) {
+        error = e as LlmExeError;
+      }
+      expect(error).toBeInstanceOf(LlmExeError);
+      expect(error?.code).toBe("parser.parse_failed");
+      expect(error?.context).toMatchObject({
+        reason: "not_exact",
+        match: "exact",
+        matchCount: 1,
+      });
+      expect(error?.context?.resolution).toBe(
+        'The input has text around the boolean. Use createParser("boolean", { match: "extract" }) to pull the boolean out of surrounding text.',
+      );
+      expect(error?.message).toBe(
+        'Input is not an exact boolean value. The input has text around the boolean. Use createParser("boolean", { match: "extract" }) to pull the boolean out of surrounding text.',
+      );
+      // Extract mode does succeed on the same input.
+      expect(new BooleanParser({ match: "extract" }).parse(input)).toBe(true);
+    },
+  );
+
+  it.each(["Option 1 is better", "Step 0 failed", "Answer: y"])(
+    "keeps reason unrecognized_boolean without a hint when %p has only letter or digit tokens",
+    (input) => {
+      const parser = new BooleanParser();
+      let error: LlmExeError | undefined;
+      try {
+        parser.parse(input);
+      } catch (e) {
+        error = e as LlmExeError;
+      }
+      expect(error?.message).toBe("No boolean value found in input.");
+      expect(error?.context?.reason).toBe("unrecognized_boolean");
+      expect(error?.context).not.toHaveProperty("resolution");
+    },
+  );
+
+  it("gives no hint when extract mode would be ambiguous", () => {
+    const parser = new BooleanParser();
+    let error: LlmExeError | undefined;
+    try {
+      parser.parse("Yes, I found 0 issues");
+    } catch (e) {
+      error = e as LlmExeError;
+    }
+    expect(error?.message).toBe("Input is not an exact boolean value.");
+    expect(error?.context).toMatchObject({ reason: "not_exact", matchCount: 2 });
+    expect(error?.context).not.toHaveProperty("resolution");
+  });
+
+  it("keeps reason unrecognized_boolean when the input has no boolean token", () => {
+    const parser = new BooleanParser();
+    let error: LlmExeError | undefined;
+    try {
+      parser.parse("Probably.");
+    } catch (e) {
+      error = e as LlmExeError;
+    }
+    expect(error?.message).toBe("No boolean value found in input.");
+    expect(error?.context?.reason).toBe("unrecognized_boolean");
+    expect(error?.context).not.toHaveProperty("matchCount");
+    expect(error?.context).not.toHaveProperty("resolution");
   });
 
   describe("match: extract", () => {

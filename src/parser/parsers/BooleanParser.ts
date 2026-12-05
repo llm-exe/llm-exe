@@ -26,7 +26,10 @@ export interface BooleanParserOptions {
  * Accepts only documented boolean literals after trim/lowercase.
  * Returns true/false only when input is recognized. Pass match: "extract" to
  * extract one documented boolean literal from surrounding text.
- * Throws LlmExeError(parser.parse_failed) for empty or unrecognized input.
+ * Throws LlmExeError(parser.parse_failed) for empty or unrecognized input. In
+ * exact mode, input that contains a boolean word (true/false/yes/no) plus
+ * other text throws with reason "not_exact" (with a resolution hint when
+ * extract mode would succeed).
  * Invalid input types throw LlmExeError(parser.invalid_input).
  * Error context does not include input content unless LLM_EXE_DEBUG is enabled.
  *
@@ -97,19 +100,19 @@ export class BooleanParser extends BaseParser<boolean> {
       return false;
     }
 
-    if (this.match === "extract") {
-      const matches = Array.from(
-        text.toLowerCase().matchAll(BOOLEAN_TOKEN_PATTERN),
-      ).map((match) => match[0]);
-      const values = Array.from(
-        new Set(
-          matches.map((match) => {
-            if (TRUTHY_VALUES.has(match)) return true;
-            return false;
-          }),
-        ),
-      );
+    const matches = Array.from(
+      text.toLowerCase().matchAll(BOOLEAN_TOKEN_PATTERN),
+    ).map((match) => match[0]);
+    const values = Array.from(
+      new Set(
+        matches.map((match) => {
+          if (TRUTHY_VALUES.has(match)) return true;
+          return false;
+        }),
+      ),
+    );
 
+    if (this.match === "extract") {
       if (values.length === 1) {
         return values[0];
       }
@@ -128,6 +131,34 @@ export class BooleanParser extends BaseParser<boolean> {
           },
         });
       }
+    }
+
+    // Exact mode with a boolean word in the input (e.g. "Yes."): say so,
+    // rather than "No boolean value found", and point to extract mode. Single
+    // letters and digits alone ("Step 0 failed") don't count, because extract
+    // mode would return a wrong answer for them.
+    if (matches.some((match) => match.length > 1)) {
+      // Only suggest extract mode when it would find exactly one value.
+      const resolution =
+        values.length === 1
+          ? 'The input has text around the boolean. Use createParser("boolean", { match: "extract" }) to pull the boolean out of surrounding text.'
+          : undefined;
+      const message = resolution
+        ? `Input is not an exact boolean value. ${resolution}`
+        : `Input is not an exact boolean value.`;
+      throw new LlmExeError(message, {
+        code: "parser.parse_failed",
+        context: {
+          operation: "BooleanParser.parse",
+          parser: "boolean",
+          reason: "not_exact",
+          expected: BOOLEAN_VALUES,
+          match: this.match,
+          matchCount: matches.length,
+          ...(resolution !== undefined ? { resolution } : {}),
+          ...this.getInputErrorContext(text),
+        },
+      });
     }
 
     throw new LlmExeError(`No boolean value found in input.`, {

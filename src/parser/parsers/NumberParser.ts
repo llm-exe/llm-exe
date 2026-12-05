@@ -82,7 +82,16 @@ export class NumberParser extends BaseParser<number> {
         const tokenCount = Array.from(
           text.matchAll(NUMERIC_TOKEN_PATTERN),
         ).length;
-        throw new LlmExeError(`Input is not an exact numeric value.`, {
+        // Only suggest extract mode when it would find exactly one number.
+        const resolution =
+          tokenCount === 1
+            ? 'The input has text around the number. Use createParser("number", { match: "extract" }) to pull the number out of surrounding text.'
+            : undefined;
+        // Surface the hint in the message too; most users only read e.message.
+        const message = resolution
+          ? `Input is not an exact numeric value. ${resolution}`
+          : `Input is not an exact numeric value.`;
+        throw new LlmExeError(message, {
           code: "parser.parse_failed",
           context: {
             operation: "NumberParser.parse",
@@ -92,19 +101,13 @@ export class NumberParser extends BaseParser<number> {
             match: this.match,
             inputLength: text.length,
             ...(tokenCount > 0 ? { matchCount: tokenCount } : {}),
-            // Only suggest extract mode when it would find exactly one number.
-            ...(tokenCount === 1
-              ? {
-                  resolution:
-                    'The input has text around the number. Use createParser("number", { match: "extract" }) to pull the number out of surrounding text.',
-                }
-              : {}),
+            ...(resolution !== undefined ? { resolution } : {}),
           },
         });
       }
 
       const value = toNumber(trimmed.replace(/,/g, ""));
-      /* istanbul ignore next -- EXACT_NUMERIC_PATTERN only accepts finite Number-compatible tokens; this guard is defensive if the pattern changes. */
+      // A token like "1e400" passes the pattern but overflows to Infinity.
       if (!isFinite(value)) {
         throw new LlmExeError(`Invalid numeric value found in input.`, {
           code: "parser.parse_failed",
@@ -155,7 +158,7 @@ export class NumberParser extends BaseParser<number> {
     }
 
     const value = toNumber(matches[0].replace(/,/g, ""));
-    /* istanbul ignore next -- NUMERIC_TOKEN_PATTERN only captures finite Number-compatible tokens; this guard is defensive if the pattern changes. */
+    // A token like "1e400" passes the pattern but overflows to Infinity.
     if (!isFinite(value)) {
       throw new LlmExeError(`Invalid numeric value found in input.`, {
         code: "parser.parse_failed",

@@ -93,7 +93,7 @@ describe("llm-exe:parser/NumberParser", () => {
     const parser = new NumberParser();
     try {
       parser.parse("not a number");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -111,7 +111,7 @@ describe("llm-exe:parser/NumberParser", () => {
     const parser = new NumberParser();
     try {
       parser.parse("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -131,7 +131,7 @@ describe("llm-exe:parser/NumberParser", () => {
     const parser = new NumberParser();
     try {
       parser.parse("from 1 to 10");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -149,7 +149,7 @@ describe("llm-exe:parser/NumberParser", () => {
     const parser = new NumberParser();
     try {
       parser.parse("1,00,000");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -164,7 +164,7 @@ describe("llm-exe:parser/NumberParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects non-string input.
       parser.parse(42);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -188,7 +188,7 @@ describe("llm-exe:parser/NumberParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects array input.
       parser.parse([]);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -272,6 +272,26 @@ describe("llm-exe:parser/NumberParser", () => {
       const parser = new NumberParser();
       expect(() => parser.parse("answer--5 not 3")).toThrow(LlmExeError);
     });
+
+    it.each(["the answer is 1e400", "-1e400"])(
+      "throws invalid_number when %p overflows to Infinity",
+      (input) => {
+        const parser = new NumberParser();
+        let error: LlmExeError | undefined;
+        try {
+          parser.parse(input);
+        } catch (e) {
+          error = e as LlmExeError;
+        }
+        expect(error).toBeInstanceOf(LlmExeError);
+        expect(error?.code).toBe("parser.parse_failed");
+        expect(error?.message).toBe("Invalid numeric value found in input.");
+        expect(error?.context).toMatchObject({
+          reason: "invalid_number",
+          match: "extract",
+        });
+      },
+    );
   });
 });
 
@@ -296,7 +316,7 @@ describe("match: exact", () => {
     const parser = new NumberParser({ match: "exact" });
     try {
       parser.parse("The answer is 42.");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -326,6 +346,10 @@ describe("match: exact", () => {
     expect(error?.context?.resolution).toBe(
       'The input has text around the number. Use createParser("number", { match: "extract" }) to pull the number out of surrounding text.',
     );
+    // The hint is surfaced in the message as well as context (#979).
+    expect(error?.message).toBe(
+      'Input is not an exact numeric value. The input has text around the number. Use createParser("number", { match: "extract" }) to pull the number out of surrounding text.',
+    );
     // Extract mode does succeed on the same input.
     expect(new NumberParser({ match: "extract" }).parse("about 42")).toBe(42);
   });
@@ -341,6 +365,7 @@ describe("match: exact", () => {
     expect(error?.context?.reason).toBe("no_numeric_value");
     expect(error?.context).not.toHaveProperty("matchCount");
     expect(error?.context).not.toHaveProperty("resolution");
+    expect(error?.message).toBe("Input is not an exact numeric value.");
   });
   it("rejects multiple numbers", () => {
     const parser = new NumberParser({ match: "exact" });
@@ -359,6 +384,7 @@ describe("match: exact", () => {
       matchCount: 2,
     });
     expect(error?.context).not.toHaveProperty("resolution");
+    expect(error?.message).toBe("Input is not an exact numeric value.");
   });
   it("rejects currency and unit text", () => {
     const parser = new NumberParser({ match: "exact" });
@@ -368,5 +394,99 @@ describe("match: exact", () => {
   it("rejects invalid comma grouping", () => {
     const parser = new NumberParser({ match: "exact" });
     expect(() => parser.parse("1,00,000")).toThrow(LlmExeError);
+  });
+  it.each(["1e400", "-1e400"])(
+    "throws invalid_number when %p overflows to Infinity",
+    (input) => {
+      const parser = new NumberParser({ match: "exact" });
+      let error: LlmExeError | undefined;
+      try {
+        parser.parse(input);
+      } catch (e) {
+        error = e as LlmExeError;
+      }
+      expect(error).toBeInstanceOf(LlmExeError);
+      expect(error?.code).toBe("parser.parse_failed");
+      expect(error?.message).toBe("Invalid numeric value found in input.");
+      expect(error?.context).toMatchObject({
+        reason: "invalid_number",
+        match: "exact",
+      });
+    },
+  );
+});
+
+/**
+ * #1000: the non-finite guard is reachable. A token that overflows to
+ * Infinity matches the numeric pattern and must throw invalid_number.
+ */
+describe("non-finite overflow (invalid_number)", () => {
+  function captureError(fn: () => unknown): LlmExeError {
+    try {
+      fn();
+    } catch (e) {
+      return e as LlmExeError;
+    }
+    throw new Error("expected parse to throw");
+  }
+
+  it.each(["1e400", "-1e400", "+1e400", "1,000e400"])(
+    "extract mode throws invalid_number for %s",
+    (input) => {
+      const parser = new NumberParser();
+      const err = captureError(() => parser.parse(input));
+      expect(err).toBeInstanceOf(LlmExeError);
+      expect(err.code).toBe("parser.parse_failed");
+      expect(err.message).toBe("Invalid numeric value found in input.");
+      expect(err.context).toMatchObject({
+        operation: "NumberParser.parse",
+        parser: "number",
+        reason: "invalid_number",
+        expected: "finite number",
+        match: "extract",
+        inputLength: input.length,
+      });
+    },
+  );
+
+  it("extract mode throws invalid_number when the overflowing token is surrounded by prose", () => {
+    const parser = new NumberParser();
+    const input = "The answer is 1e400 exactly.";
+    const err = captureError(() => parser.parse(input));
+    expect(err.context).toMatchObject({
+      reason: "invalid_number",
+      match: "extract",
+      inputLength: input.length,
+    });
+  });
+
+  it.each(["1e400", "-1e400", "  1e400  "])(
+    "exact mode throws invalid_number for %j",
+    (input) => {
+      const parser = new NumberParser({ match: "exact" });
+      const err = captureError(() => parser.parse(input));
+      expect(err).toBeInstanceOf(LlmExeError);
+      expect(err.code).toBe("parser.parse_failed");
+      expect(err.context).toMatchObject({
+        operation: "NumberParser.parse",
+        parser: "number",
+        reason: "invalid_number",
+        expected: "finite number",
+        match: "exact",
+        inputLength: input.length,
+      });
+    },
+  );
+
+  it("still parses large but finite exponents", () => {
+    expect(new NumberParser().parse("1e308")).toBe(1e308);
+    expect(new NumberParser({ match: "exact" }).parse("-1.5e308")).toBe(
+      -1.5e308,
+    );
+  });
+
+  it("underflow to zero is finite and returned, not rejected", () => {
+    expect(new NumberParser().parse("1e-400")).toBe(0);
+    expect(new NumberParser({ match: "exact" }).parse("1e-400")).toBe(0);
   });
 });

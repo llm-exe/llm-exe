@@ -13,12 +13,13 @@ function formatResult(response: Claude3Response): OutputResultContent[] {
   const out = [];
   for (let i = 0; i < content.length; i++) {
     const result = content[i];
-    if (result.type === "text") {
+    // Skip malformed entries (null, non-objects) and keep the valid ones.
+    if (result?.type === "text") {
       out.push({
         type: "text",
         text: result.text,
       } as OutputResultsText);
-    } else if (result.type === "tool_use") {
+    } else if (result?.type === "tool_use") {
       out.push({
         functionId: result.id,
         type: "function_use",

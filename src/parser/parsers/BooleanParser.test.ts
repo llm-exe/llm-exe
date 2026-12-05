@@ -163,6 +163,44 @@ describe("llm-exe:parser/BooleanParser", () => {
       }
     });
 
+    it.each([
+      "The data is n/a",
+      "I'm not sure (y-axis unclear)",
+      "Verdict: false-positive",
+      "Rating: 1.5",
+      "Confidence 0.75",
+      "y'all decide",
+      "snake_case_y",
+    ])(
+      "does not match tokens joined to a word by punctuation in %p",
+      (input) => {
+        const parser = new BooleanParser({ match: "extract" });
+        let error: LlmExeError | undefined;
+        try {
+          parser.parse(input);
+        } catch (e) {
+          error = e as LlmExeError;
+        }
+        expect(error).toBeInstanceOf(LlmExeError);
+        expect(error?.context).toMatchObject({
+          reason: "unrecognized_boolean",
+          match: "extract",
+        });
+      },
+    );
+
+    it.each([
+      ["Yes.", true],
+      ["The answer is 'no'.", false],
+      ["Is it n/a? Yes.", true],
+      ["On a 0-10 scale, yes", true],
+      ["The 1.5 build passed: true", true],
+      ["Yes\u2014the dates match", true],
+    ])("still extracts the standalone token from %p", (input, expected) => {
+      const parser = new BooleanParser({ match: "extract" });
+      expect(parser.parse(input)).toBe(expected);
+    });
+
     it("throws for conflicting extracted boolean values", () => {
       const parser = new BooleanParser({ match: "extract" });
       try {

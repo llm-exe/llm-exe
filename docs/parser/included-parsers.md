@@ -209,7 +209,9 @@ Setting Up Your Account: To set up your account, you need to...
 ## Markdown Code Block
 
 `markdownCodeBlock`
-Extracts the **first** code block from the LLM response, including the language identifier. If the response contains no code blocks, returns `{ code: "", language: "" }`. For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+Extracts the code block from the LLM response, including the language identifier. The response must contain exactly one code block: none throws `No markdown code block found.` (`context.reason: "no_code_block"`), and more than one throws `Multiple markdown code blocks found.` (`context.reason: "multiple_code_blocks"`). For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+
+Both markdown parsers read CommonMark fenced code blocks: fences of three or more backticks or tildes, with `language` set to the first word of the info string (`c++`, or `js` for `js title="a.js"`). A longer fence (four backticks) can wrap a block that itself contains a three-backtick fence. An opening fence with no closing fence throws `Malformed markdown code block.`
 Returns: `{ code: string; language: string; }`
 
 ```ts
@@ -220,7 +222,7 @@ const parser = createParser("markdownCodeBlock");
 
 ```[Output]
 {
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 }
 ```
@@ -240,7 +242,7 @@ function add(a: number, b: number){
 ## Markdown Code Blocks
 
 `markdownCodeBlocks`
-Extracts **all** code blocks from the LLM response, returning them as an array. Use this when the response may contain multiple code blocks. For extracting only the first code block, see [`markdownCodeBlock`](#markdown-code-block) above.
+Extracts **all** code blocks from the LLM response, returning them as an array in source order, or `[]` when there are none. Use this when the response may contain multiple code blocks. For a response with exactly one code block, see [`markdownCodeBlock`](#markdown-code-block) above.
 Returns: `Array<{ code: string; language: string; }>`
 
 ```ts
@@ -251,11 +253,11 @@ const parser = createParser("markdownCodeBlocks");
 
 ```[Output]
 [{
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 },
 {
-    "code": "function subtract(a: number, b: number){\nreturn a - b;\n}",
+    "code": "function subtract(a: number, b: number){\n    return a - b;\n}\n",
     "language": "typescript"
 }]
 ```

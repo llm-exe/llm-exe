@@ -71,7 +71,7 @@ Tool definitions are normalized internally, so the same `functions` array works 
 
 The tool-calling executor returns one of two things, depending on what the LLM did:
 
-- **The LLM called one or more tools** — you get the normalized content array, `OutputResultContent[]`. Each tool call is an object with `type: "function_use"`, plus `name`, `input`, and `functionId`.
+- **The LLM called one or more tools** — you get the normalized content array, `OutputResultContent[]`. Each tool call is an object with `type: "function_use"`, plus `name`, `input`, and `functionId`. Both `OutputResultContent` and the tool-call type `OutputResultsFunction` are exported from `llm-exe` for typing your own handlers.
 - **The LLM replied with text instead** — you get the output of the parser you passed in (a `string` by default, since the executor falls back to the string parser).
 
 Use the exported `guards.isFunctionCall` type guard to tell them apart without hand-writing checks:

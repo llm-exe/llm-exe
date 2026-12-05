@@ -121,5 +121,21 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
       const parser = new MarkdownCodeBlockParser();
       expect(() => parser.parse("```ts\nno closer here")).toThrow(LlmExeError);
     });
+
+    it("treats a four-backtick fence around a nested block as one block (#960)", () => {
+      const parser = new MarkdownCodeBlockParser();
+      expect(parser.parse("````md\n```js\nx\n```\n````")).toEqual({
+        language: "md",
+        code: "```js\nx\n```\n",
+      });
+    });
+
+    it("parses a language tag with non-word characters (#960)", () => {
+      const parser = new MarkdownCodeBlockParser();
+      expect(parser.parse("```c++\nint x = 1;\n```")).toEqual({
+        language: "c++",
+        code: "int x = 1;\n",
+      });
+    });
   });
 });

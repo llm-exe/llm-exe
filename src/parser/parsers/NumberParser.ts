@@ -107,7 +107,7 @@ export class NumberParser extends BaseParser<number> {
       }
 
       const value = toNumber(trimmed.replace(/,/g, ""));
-      /* istanbul ignore next -- EXACT_NUMERIC_PATTERN only accepts finite Number-compatible tokens; this guard is defensive if the pattern changes. */
+      // A token like "1e400" passes the pattern but overflows to Infinity.
       if (!isFinite(value)) {
         throw new LlmExeError(`Invalid numeric value found in input.`, {
           code: "parser.parse_failed",
@@ -158,7 +158,7 @@ export class NumberParser extends BaseParser<number> {
     }
 
     const value = toNumber(matches[0].replace(/,/g, ""));
-    /* istanbul ignore next -- NUMERIC_TOKEN_PATTERN only captures finite Number-compatible tokens; this guard is defensive if the pattern changes. */
+    // A token like "1e400" passes the pattern but overflows to Infinity.
     if (!isFinite(value)) {
       throw new LlmExeError(`Invalid numeric value found in input.`, {
         code: "parser.parse_failed",

@@ -21,7 +21,23 @@ export type Narrow<INPUT> =
             ? INPUT
             : never;
 
-export function defineSchema<T>(obj: Narrow<T>): Narrow<T> {
+/**
+ * `S` with `additionalProperties` set to the literal `false`. This mirrors what
+ * `defineSchema` does at runtime, so inferred output types have no
+ * `[x: string]: unknown` index signature and typos in property names
+ * are reported (#998).
+ */
+export type WithoutAdditionalProperties<S> = {
+  [KEY in keyof S | "additionalProperties"]: KEY extends "additionalProperties"
+    ? false
+    : KEY extends keyof S
+      ? S[KEY]
+      : never;
+};
+
+export function defineSchema<T>(
+  obj: Narrow<T>
+): WithoutAdditionalProperties<Narrow<T>> {
   (obj as any).additionalProperties = false;
-  return obj;
+  return obj as WithoutAdditionalProperties<Narrow<T>>;
 }

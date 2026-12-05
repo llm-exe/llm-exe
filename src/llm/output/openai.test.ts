@@ -481,4 +481,72 @@ describe("OutputOpenAIChat", () => {
       ]);
     });
   });
+
+  describe("null entries inside choices and tool_calls (#1017; Gemini equivalent: #994)", () => {
+    const base = { id: "c1", model: "gpt-x", created: 1, usage: {} };
+
+    it("treats tool_calls: null as no tool calls", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          { finish_reason: "stop", message: { content: "hi", tool_calls: null } },
+        ],
+      } as any);
+      expect(out.content).toEqual([{ type: "text", text: "hi" }]);
+    });
+
+    it("returns empty content when the first choice is null", () => {
+      const out = OutputOpenAIChat({ ...base, choices: [null] } as any);
+      expect(out.content).toEqual([]);
+      expect(out.stopReason).toBeUndefined();
+    });
+
+    it("keeps a null alternate choice as an empty option", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          { finish_reason: "stop", message: { content: "A" } },
+          null,
+        ],
+      } as any);
+      expect(out.options).toEqual([[]]);
+    });
+
+    // Bug: formatResult reads call.id / call.function.name without a null guard.
+    it.failing("skips a null entry in tool_calls and keeps valid calls", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              content: null,
+              tool_calls: [
+                null,
+                { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+              ],
+            },
+          },
+        ],
+      } as any);
+      expect(out.content).toEqual([
+        { functionId: "t1", type: "function_use", name: "fn", input: {} },
+      ]);
+    });
+
+    // Bug: a tool call with no `function` key throws on call.function.name.
+    it.failing("does not throw on a tool call missing its function payload", () => {
+      expect(() =>
+        OutputOpenAIChat({
+          ...base,
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: { content: null, tool_calls: [{ id: "t1", type: "function" }] },
+            },
+          ],
+        } as any),
+      ).not.toThrow();
+    });
+  });
 });

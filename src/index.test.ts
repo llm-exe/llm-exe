@@ -1,4 +1,5 @@
 import * as llmExe from "@/index";
+import type { OutputResultContent, OutputResultsFunction } from "@/index";
 
 describe("llmExe", () => {
   test("has all exports", () => {
@@ -185,5 +186,21 @@ describe("llmExe", () => {
     const formatted = llmExe.formatLlmExeErrorForLog(err);
     expect(formatted).toContain("boom");
     expect(formatted).toContain("parser.parse_failed");
+  });
+
+  test("exports the normalized content types (#246)", () => {
+    const content: OutputResultContent[] = [
+      { type: "text", text: "Checking the weather." },
+      {
+        type: "function_use",
+        name: "getWeather",
+        input: { city: "Denver" },
+        functionId: "call_1",
+      },
+    ];
+    const calls: OutputResultsFunction[] = content.filter(
+      llmExe.guards.isFunctionCall,
+    );
+    expect(calls).toEqual([content[1]]);
   });
 });

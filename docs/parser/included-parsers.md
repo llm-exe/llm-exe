@@ -76,7 +76,7 @@ Returns: boolean
 ::: warning Default is `match: "exact"`
 Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `Input is not an exact boolean value.` with `context.reason: "not_exact"`, and when extract mode would find exactly one value, the message and `context.resolution` suggest it. Single letters and digits alone (`"Step 0 failed"`) don't trigger the hint and still throw `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
 
-In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
+In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. A letter or digit joined to a word by a hyphen, slash, apostrophe or `.` is part of that word, so `"n/a"`, `"y-axis"` and `"1.5"` contain no token. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
 :::
 
 ```ts

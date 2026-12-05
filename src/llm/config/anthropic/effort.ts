@@ -17,11 +17,11 @@ export const ESCALATED_EFFORT_MIN_MAX_TOKENS = 65536;
 // mapping.
 //
 // This list is matched with `matchesModel`, so "claude-fable-5" also covers
-// "claude-fable-5-1". That is load-bearing for Fable 5.1: it thinks
-// adaptively whether or not the caller sets `effort`, so the sampling params
-// must be dropped regardless of `effort`, which is exactly what an entry here
-// does, since `modelRejectsSamplingParams` is checked before
-// `effortEnablesThinking` in both sampling transforms below.
+// "claude-fable-5-1" and "claude-fable-5-2". That is load-bearing for Fable
+// 5.1 and 5.2: they think adaptively whether or not the caller sets `effort`,
+// so the sampling params must be dropped regardless of `effort`, which is
+// exactly what an entry here does, since `modelRejectsSamplingParams` is
+// checked before `effortEnablesThinking` in both sampling transforms below.
 const MODELS_REJECTING_SAMPLING_PARAMS = [
   "claude-opus-5",
   "claude-opus-4-7",
@@ -93,10 +93,10 @@ const isAdaptiveModel = (canonical: string): boolean =>
   matchesModel(canonical, "claude-sonnet-4-6") ||
   matchesModel(canonical, "claude-sonnet-5") ||
   matchesModel(canonical, "claude-haiku-5-5") ||
-  // Covers "claude-fable-5-1" via the dated/version-suffix boundary in
-  // `matchesModel`. Fable 5.1 thinks adaptively no matter what, so the effort
-  // value only picks the effort level; "high" is not escalated to "xhigh"
-  // (that escalation is Opus 4.7/4.8 only).
+  // Covers "claude-fable-5-1" and "claude-fable-5-2" via the dated/version-
+  // suffix boundary in `matchesModel`. Fable 5.1 and 5.2 think adaptively no
+  // matter what, so the effort value only picks the effort level; "high" is
+  // not escalated to "xhigh" (that escalation is Opus 4.7/4.8 only).
   matchesModel(canonical, "claude-fable-5");
 
 // Legacy (4.5) generation: effort sets thinking { type: "enabled", budget_tokens }.

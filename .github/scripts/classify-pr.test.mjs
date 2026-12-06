@@ -1,0 +1,232 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { classifyPullRequest, LIMITS } from "./classify-pr.mjs";
+
+function file(filename, patch, extra = {}) {
+  const lines = patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
+  return { filename, status: "modified", changes: lines, patch, ...extra };
+}
+
+const LOG = file("scripts/agents/logs/docs/2026-12-01T10-00-00.md", "+run log");
+
+test("a docs-only PR is eligible", () => {
+  const result = classifyPullRequest([
+    file("docs/parser/included-parsers.md", "@@ -1 +1 @@\n-old\n+new"),
+    LOG,
+  ]);
+  assert.equal(result.scope, "docs");
+  assert.equal(result.eligible, true);
+  assert.deepEqual(result.labels, ["scope:docs", "size:S"]);
+  assert.equal(result.files, 1, "the agent log is not counted");
+});
+
+test("a tests-only PR is eligible", () => {
+  const result = classifyPullRequest([
+    file("src/parser/parsers/NumberParser.test.ts", '+  it("parses 1e400", () => {});'),
+  ]);
+  assert.equal(result.scope, "tests");
+  assert.equal(result.eligible, true);
+  assert.deepEqual(result.labels, ["scope:tests", "size:S"]);
+});
+
+test("the root readme counts as docs in either case", () => {
+  for (const name of ["readme.md", "README.md"]) {
+    const result = classifyPullRequest([file(name, "+a line")]);
+    assert.equal(result.scope, "docs", name);
+  }
+  assert.equal(classifyPullRequest([file("examples/readme.md", "+x")]).scope, "code");
+});
+
+test("tests under examples/ count as tests", () => {
+  const result = classifyPullRequest([
+    file("examples/helloWorldReasoning.test.ts", '+  it("runs", () => {});'),
+  ]);
+  assert.equal(result.scope, "tests");
+  assert.equal(classifyPullRequest([file("examples/helloWorld.ts", "+x")]).scope, "code");
+});
+
+test("a docs and tests PR is eligible and gets both labels", () => {
+  const result = classifyPullRequest([
+    file("README.md", "+a line"),
+    file("src/index.test.ts", '+  it("exports", () => {});'),
+  ]);
+  assert.equal(result.scope, "docs+tests");
+  assert.equal(result.eligible, true);
+  assert.deepEqual(result.labels, ["scope:docs", "scope:tests", "size:S"]);
+});
+
+test("any source file makes it code", () => {
+  const result = classifyPullRequest([
+    file("docs/intro/index.md", "+a line"),
+    file("src/parser/parsers/NumberParser.ts", "+const x = 1;"),
+  ]);
+  assert.equal(result.scope, "code");
+  assert.equal(result.eligible, false);
+  assert.deepEqual(result.labels, ["scope:code", "size:S"]);
+  assert.match(result.reasons[0], /outside docs and tests/);
+});
+
+for (const path of [
+  "docs/.vitepress/config.mts",
+  "docs/.vitepress/theme/notes.md",
+  "CLAUDE.md",
+  "AGENTS.md",
+  "scripts/agents/prompts/docs.md",
+  ".github/workflows/tests.yml",
+  ".github/scripts/classify-pr.mjs",
+  "package.json",
+  "package-lock.json",
+  "src/utils/mock.helpers.ts",
+  "docs/public/logo.svg",
+  "scripts/agents/README.md",
+]) {
+  test(`${path} is never auto-merged`, () => {
+    const result = classifyPullRequest([file(path, "+x")]);
+    assert.equal(result.scope, "code");
+    assert.equal(result.eligible, false);
+  });
+}
+
+test("a rename from source into a test path counts as code", () => {
+  const result = classifyPullRequest([
+    file("src/parser/old.test.ts", "+x", {
+      status: "renamed",
+      previous_filename: "src/parser/old.ts",
+    }),
+  ]);
+  assert.equal(result.scope, "code");
+  assert.equal(result.eligible, false);
+});
+
+test("a pure rename inside docs with no diff is fine", () => {
+  const result = classifyPullRequest([
+    {
+      filename: "docs/intro/start.md",
+      previous_filename: "docs/intro/begin.md",
+      status: "renamed",
+      changes: 0,
+    },
+  ]);
+  assert.equal(result.eligible, true);
+});
+
+test("only agent logs means nothing to merge", () => {
+  const result = classifyPullRequest([LOG]);
+  assert.equal(result.scope, "none");
+  assert.equal(result.eligible, false);
+  assert.deepEqual(result.labels, ["size:S"]);
+});
+
+test("adding .only or .skip blocks a tests PR", () => {
+  for (const line of [
+    '+  it.only("a", () => {});',
+    '+  describe.skip("b", () => {});',
+    '+  xit("c", () => {});',
+  ]) {
+    const result = classifyPullRequest([file("src/a.test.ts", line)]);
+    assert.equal(result.eligible, false, line);
+    assert.match(result.reasons.join("\n"), /\.only or \.skip/);
+  }
+});
+
+test("removing test cases blocks a tests PR, renaming one does not", () => {
+  const removed = classifyPullRequest([
+    file("src/a.test.ts", '-  it("a", () => {});\n-  it.each([1])("b", () => {});'),
+  ]);
+  assert.equal(removed.eligible, false);
+  assert.match(removed.reasons.join("\n"), /removes more test cases than it adds \(2 removed, 0 added\)/);
+
+  const renamed = classifyPullRequest([
+    file("src/a.test.ts", '-  it("old name", () => {});\n+  it("new name", () => {});'),
+  ]);
+  assert.equal(renamed.eligible, true);
+});
+
+test("deleting a whole test file is blocked", () => {
+  const result = classifyPullRequest([
+    file("src/a.test.ts", '-describe("a", () => {\n-  it("works", () => {});\n-});', {
+      status: "removed",
+    }),
+  ]);
+  assert.equal(result.eligible, false);
+});
+
+test("a link to an unknown host blocks a docs PR", () => {
+  const result = classifyPullRequest([
+    file("docs/llm/openai.md", "+See [this](https://example-phish.io/login)."),
+  ]);
+  assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /links to example-phish\.io/);
+});
+
+test("links to allowed hosts and their subdomains pass", () => {
+  const result = classifyPullRequest([
+    file(
+      "docs/llm/openai.md",
+      [
+        "+[docs](https://platform.openai.com/docs/models)",
+        "+[repo](https://github.com/llm-exe/llm-exe/issues/1)",
+        "+run `curl http://localhost:11434/api/chat`",
+        "+[spec](https://www.json-schema.org/draft/2020-12)",
+      ].join("\n"),
+    ),
+  ]);
+  assert.equal(result.eligible, true, result.reasons.join("\n"));
+});
+
+test("an existing unknown link that is only removed does not block", () => {
+  const result = classifyPullRequest([
+    file("docs/llm/openai.md", "-[old](https://example-phish.io/x)"),
+  ]);
+  assert.equal(result.eligible, true);
+});
+
+test("script tags and javascript: links block a docs PR", () => {
+  for (const line of [
+    "+<script setup>alert(1)</script>",
+    "+<iframe src='https://github.com'></iframe>",
+    "+[x](javascript:alert(1))",
+  ]) {
+    const result = classifyPullRequest([file("docs/intro/index.md", line)]);
+    assert.equal(result.eligible, false, line);
+  }
+});
+
+test("a docs or test file GitHub sent no diff for is blocked", () => {
+  const result = classifyPullRequest([
+    { filename: "docs/public/llms-full.txt", status: "modified", changes: 4000 },
+  ]);
+  assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /no diff to inspect/);
+});
+
+test("size caps hold docs, tests and file counts", () => {
+  const big = (n) => Array.from({ length: n }, (_, i) => `+line ${i}`).join("\n");
+
+  const docs = classifyPullRequest([file("docs/a.md", big(LIMITS.docsLines + 1))]);
+  assert.equal(docs.eligible, false);
+  assert.match(docs.reasons.join("\n"), /docs lines changed, over the 300 cap/);
+
+  const atDocsCap = classifyPullRequest([file("docs/a.md", big(LIMITS.docsLines))]);
+  assert.equal(atDocsCap.eligible, true);
+
+  const tests = classifyPullRequest([file("src/a.test.ts", big(LIMITS.testsLines + 1))]);
+  assert.equal(tests.eligible, false);
+  assert.match(tests.reasons.join("\n"), /test lines changed, over the 600 cap/);
+
+  const many = classifyPullRequest(
+    Array.from({ length: LIMITS.files + 1 }, (_, i) => file(`docs/p${i}.md`, "+x")),
+  );
+  assert.equal(many.eligible, false);
+  assert.match(many.reasons.join("\n"), /31 files changed, over the 30 cap/);
+});
+
+test("size labels follow the line count", () => {
+  const big = (n) => Array.from({ length: n }, (_, i) => `+line ${i}`).join("\n");
+  const label = (n) => classifyPullRequest([file("docs/a.md", big(n))]).labels.at(-1);
+  assert.equal(label(50), "size:S");
+  assert.equal(label(51), "size:M");
+  assert.equal(label(200), "size:M");
+  assert.equal(label(201), "size:L");
+  assert.equal(label(601), "size:XL");
+});

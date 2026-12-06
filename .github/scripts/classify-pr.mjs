@@ -2,7 +2,8 @@
 // to auto-merge once llm-exe-review-bot has approved it.
 //
 // Input: the array GitHub's "list pull request files" API returns
-// (filename, status, changes, patch, previous_filename).
+// (filename, status, changes, patch, previous_filename), plus `content`, the
+// whole new text, on each Markdown file.
 // Output: { scope, lines, files, labels, eligible, reasons }.
 //
 // .github/workflows/auto-merge-docs-tests.yml runs this from development, so a
@@ -86,6 +87,36 @@ const ACTIVE_MARKDOWN = [
   // YAML and JS strings decode these, so "\x3cimg" is an <img> tag.
   [/\\(?:x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})/i, "an escaped character, which front matter decodes into HTML or a link"],
 ];
+
+// Front matter is YAML that the default theme renders partly with v-html (the
+// home page hero and features) and that gray-matter evals when it opens with
+// ---js. Escapes hide HTML from any line check, so a change inside it needs a
+// person. Finding it takes the whole new file, which the workflow passes in as
+// `content`.
+function frontMatterLastLine(content) {
+  const lines = content.replace(/^﻿/, "").split("\n");
+  if (!lines[0].startsWith("---")) return 0;
+  const closing = lines.findIndex((line, index) => index > 0 && line.startsWith("---"));
+  return closing === -1 ? lines.length : closing + 1;
+}
+
+// Whether an added or removed line sits on or before `lastLine` of the new file.
+function changesLinesUpTo(patch, lastLine) {
+  if (lastLine < 1) return false;
+  let newLine = 0;
+  for (const line of patch.split("\n")) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) {
+      newLine = Number(hunk[1]);
+    } else if (line.startsWith("+") || line.startsWith("-")) {
+      if (newLine <= lastLine) return true;
+      if (line.startsWith("+")) newLine += 1;
+    } else if (line.startsWith(" ")) {
+      newLine += 1;
+    }
+  }
+  return false;
+}
 
 // markdown-it also drops backslash escapes from link targets, so
 // [x](https\://evil.io) links to evil.io. Links are checked both ways.
@@ -207,6 +238,14 @@ export function classifyPullRequest(files, limits = LIMITS) {
       );
       // docs/public/*.txt is served as plain text, so only its links matter.
       if (file.filename.toLowerCase().endsWith(".md")) {
+        // Deleting a page can't add anything to the site.
+        if (file.status !== "removed") {
+          if (typeof file.content !== "string") {
+            problems.add("came without its full text, so its front matter can't be checked");
+          } else if (changesLinesUpTo(file.patch, frontMatterLastLine(file.content))) {
+            problems.add("changes front matter");
+          }
+        }
         for (const [pattern, what] of ACTIVE_MARKDOWN) {
           if (added.some((line) => pattern.test(line))) problems.add(`adds ${what}`);
         }

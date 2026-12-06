@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyPullRequest, LIMITS } from "./classify-pr.mjs";
 
+// Markdown files get a body with no front matter unless a test passes its own.
 function file(filename, patch, extra = {}) {
   const lines = patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
-  return { filename, status: "modified", changes: lines, patch, ...extra };
+  const content = /\.md$/i.test(filename) ? { content: "# A page\n" } : {};
+  return { filename, status: "modified", changes: lines, patch, ...content, ...extra };
 }
 
 const LOG = file("scripts/agents/logs/docs/2026-12-01T10-00-00.md", "+run log");
@@ -258,6 +260,74 @@ test("ordinary docs lines are not mistaken for active content", () => {
     ),
   ]);
   assert.deepEqual(result.reasons, []);
+});
+
+const PAGE = [
+  "---",
+  "layout: home",
+  "hero:",
+  "  tagline: Build LLM functions.",
+  "---",
+  "",
+  "# Body",
+  "",
+].join("\n");
+
+test("a change inside front matter needs a person", () => {
+  const edited = classifyPullRequest([
+    file("docs/index.md", "@@ -4 +4 @@\n-  tagline: Build LLM functions.\n+  tagline: Build typed LLM functions.", {
+      content: PAGE.replace("Build", "Build typed"),
+    }),
+  ]);
+  assert.equal(edited.eligible, false);
+  assert.match(edited.reasons.join("\n"), /docs\/index\.md: changes front matter/);
+
+  const removedLine = classifyPullRequest([
+    file("docs/index.md", "@@ -3,2 +3,1 @@\n hero:\n-  tagline: Build LLM functions.", {
+      content: PAGE.replace("  tagline: Build LLM functions.\n", ""),
+    }),
+  ]);
+  assert.equal(removedLine.eligible, false);
+});
+
+test("a change below front matter is fine, even when the hunk shows front matter", () => {
+  const result = classifyPullRequest([
+    file("docs/index.md", "@@ -4,4 +4,4 @@\n   tagline: Build LLM functions.\n ---\n \n-# Body\n+# A better body", {
+      content: PAGE.replace("# Body", "# A better body"),
+    }),
+  ]);
+  assert.deepEqual(result.reasons, []);
+});
+
+test("adding front matter to a page needs a person", () => {
+  const result = classifyPullRequest([
+    file("docs/new.md", "@@ -0,0 +1,3 @@\n+---\n+title: New\n+---", {
+      status: "added",
+      content: "---\ntitle: New\n---\n",
+    }),
+  ]);
+  assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /changes front matter/);
+});
+
+test("front matter with no closing line covers the whole page", () => {
+  const result = classifyPullRequest([
+    file("docs/a.md", "@@ -9 +9 @@\n-old\n+new", { content: "---\ntitle: x\n" + "line\n".repeat(10) }),
+  ]);
+  assert.match(result.reasons.join("\n"), /changes front matter/);
+});
+
+test("a Markdown file without its full text is blocked, a deleted one is not", () => {
+  const missing = classifyPullRequest([
+    file("docs/a.md", "@@ -1 +1 @@\n-old\n+new", { content: undefined }),
+  ]);
+  assert.equal(missing.eligible, false);
+  assert.match(missing.reasons.join("\n"), /without its full text/);
+
+  const deleted = classifyPullRequest([
+    file("docs/old.md", "@@ -1,2 +0,0 @@\n----\n-title: Old", { status: "removed", content: undefined }),
+  ]);
+  assert.equal(deleted.eligible, true, deleted.reasons.join("\n"));
 });
 
 test("plain-text files in docs/public only get the link check", () => {

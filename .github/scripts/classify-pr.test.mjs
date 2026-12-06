@@ -183,6 +183,12 @@ for (const lines of [
   ['  it . only("i", () => {});'],
   ["  it", '    .only("j", () => {});'],
   ['  test.todo("k");'],
+  ['  it?.only("l", () => {});'],
+  ['  (it).only("m", () => {});'],
+  ['  it /* x */ .only("n", () => {});'],
+  ['  it?.["only"]("o", () => {});'],
+  ['  it?.[name]("p", () => {});'],
+  ['  (it)["only"]("q", () => {});'],
 ]) {
   test(`test line ${JSON.stringify(lines)} is blocked as focused, skipped or todo`, () => {
     const result = classifyPullRequest([file("src/a.test.ts", lines.map((line) => `+${line}`).join("\n"))]);
@@ -200,6 +206,8 @@ test("ordinary test lines are not mistaken for focused or skipped ones", () => {
         '+  it("skips empty input", () => {',
         "+    expect(only(items)).toEqual(skipped);",
         "+    const latest = results[0];",
+        "+    options.skipEmpty = true;",
+        '+  it.failing("pins a known bug", () => {});',
         "+  });",
         "+});",
       ].join("\n"),

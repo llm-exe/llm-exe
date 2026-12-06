@@ -53,13 +53,15 @@ const DOCS_FILES = [
   /^readme\.md$/i,
 ];
 
-// Focused or skipped tests quietly stop other tests from running: .only and
-// .skip anywhere in a chain (it.concurrent.only), Jest's f and x aliases (fit,
-// xdescribe.each), and bracket access (it["only"]). .todo adds a case that
-// never runs. This runs on a file's added lines joined, so a chain split
-// across lines is caught too.
+// Focused or skipped tests quietly stop other tests from running, and .todo
+// adds a case that never runs. Valid JS can sit between it and .only (it?.only,
+// (it).only, a comment), so this flags the .only, .skip or .todo token itself,
+// dotted or bracketed, wherever it appears. Also Jest's f and x aliases (fit,
+// xdescribe.each) and computed access on the test globals (it[name]). It runs
+// on a file's added lines joined, so a split across lines is caught too.
+// .failing is left alone: the repo uses it on purpose to pin known bugs.
 const FOCUSED_OR_SKIPPED =
-  /\b(?:it|test|describe)(?:\s*\.\s*\w+)*\s*(?:\.\s*(?:only|skip|todo)\b|\[)|\b[fx](?:it|test|describe)\b\s*[.(]/;
+  /(?:\.|\[\s*["'`])\s*(?:only|skip|todo)\b|\b(?:it|test|describe)\s*(?:\?\.\s*)?\[|\b[fx](?:it|test|describe)\b\s*[.(]/;
 // One test case: it(...), test.each(...)(...), test.concurrent.each(...) and so on.
 const TEST_CASE = /^\s*(?:it|test)(?:\s*\.\s*\w+)*\s*[(`]/;
 

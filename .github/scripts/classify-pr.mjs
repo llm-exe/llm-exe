@@ -140,6 +140,27 @@ const PLAIN_AUTHORITY = /^\/\/([a-z0-9.-]+)(?::\d+)?(?=[/?#)\]>"'`\s,;!*]|$)/i;
 const PROTOCOL_RELATIVE = /(?:^|[(<"'=:])\s*\/\/(?=[^\s/])/g;
 const OTHER_SCHEME_URL = /\b(?!https?:)([a-z][a-z0-9+.-]*):\/\//gi;
 
+// Markdown link and image targets. Browsers and VitePress rewrite these in too
+// many ways to spot the bad ones (\ and %5C act as /, extra slashes collapse,
+// VitePress decodes some escapes), so each target must look plainly safe
+// instead: an http(s) URL, which linkProblems vets, or a relative path of
+// ordinary characters that doesn't start with //. The \s* lets a target sit on
+// the line after its ]( or ]:, which Markdown allows, so this runs on a file's
+// added lines joined together.
+const LINK_TARGET = /\]\(\s*(<[^>\n]*>|[^\s)]*)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)/gm;
+const PLAIN_RELATIVE_TARGET = /^(?!\/\/)[\w.~/#?=&+-]*$/;
+
+function linkTargetProblems(text) {
+  const problems = [];
+  for (const match of text.matchAll(LINK_TARGET)) {
+    const target = (match[1] ?? match[2]).replace(/^<(.*)>$/, "$1");
+    if (!/^https?:/i.test(target) && !PLAIN_RELATIVE_TARGET.test(target)) {
+      problems.push("has a link target that isn't an http(s) URL or a plain relative path");
+    }
+  }
+  return problems;
+}
+
 function matchesAny(patterns, path) {
   return patterns.some((pattern) => pattern.test(path));
 }
@@ -257,6 +278,7 @@ export function classifyPullRequest(files, limits = LIMITS) {
           }
         }
         const joined = added.join("\n");
+        for (const problem of linkTargetProblems(joined)) problems.add(problem);
         for (const [pattern, what, spansLines] of ACTIVE_MARKDOWN) {
           if ((spansLines && pattern.test(joined)) || added.some((line) => pattern.test(line))) {
             problems.add(`adds ${what}`);

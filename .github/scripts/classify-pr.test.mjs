@@ -258,6 +258,28 @@ for (const [line, reason] of [
   });
 }
 
+for (const lines of [
+  ["[x](/\\evil.io/)"],
+  ["[x](/%5Cevil.io/)"],
+  ["[x](/\\evil.io?x)"],
+  ["[x]: /\\evil.io/"],
+  ["![x](/%2Fevil.io/a.png)"],
+  ["[x](////evil.io/)"],
+  ["[x](<\\\\evil.io/>)"],
+  ["[x](%09/evil.io)"],
+  ["[x](mailto:someone@evil.io)"],
+  ["![x](data:image/png;base64,AAAA)"],
+  ["[x]:", "/\\evil.io/"],
+  ["[x](", "/\\evil.io/)"],
+]) {
+  test(`docs link target ${JSON.stringify(lines)} needs a person`, () => {
+    const patch = lines.map((line) => `+${line}`).join("\n");
+    const result = classifyPullRequest([file("docs/intro/index.md", patch)]);
+    assert.equal(result.eligible, false);
+    assert.match(result.reasons.join("\n"), /link target/);
+  });
+}
+
 test("ordinary docs lines are not mistaken for active content", () => {
   const result = classifyPullRequest([
     file(
@@ -267,7 +289,8 @@ test("ordinary docs lines are not mistaken for active content", () => {
         "+```javascript:no-line-numbers",
         "+  data: { text },",
         "+  metadata: {},",
-        "+![chart](data:image/png;base64,AAAA)",
+        '+  image_url: "data:image/png;base64,AAAA",',
+        "+![chart](./images/chart.png) and [parsers](/parser/#json?x=1&y=2)",
         "+See <https://llm-exe.com/parser/> and https://llm-exe.com.",
         "+  baseUrl: \"http://localhost:8000/v1\",",
         "+// a comment in a code block",

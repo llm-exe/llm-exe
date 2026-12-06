@@ -105,6 +105,11 @@ jobs:
       - name: Run tests
         run: npm run test
 
+      # Re-reviews check out the PR branch, which may predate the classifier.
+      - name: Test the auto-merge classifier
+        if: ${{ matrix.node-version == '24.x' && hashFiles('.github/scripts/classify-pr.test.mjs') != '' }}
+        run: node --test .github/scripts/classify-pr.test.mjs
+
   # Runs in parallel with tests. Exposes verdict as a job output for decide.
   # Gated to opened only — no point re-reviewing on synchronize (rebase) events.
   # Fork PRs never receive repository secrets, so the review App token cannot be

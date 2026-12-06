@@ -1,9 +1,10 @@
 name: Agent / Auto Merge Docs and Tests
 
-# Merges a pull request into development when it only changes docs or tests,
-# stays under the size caps in .github/scripts/classify-pr.mjs, and
-# llm-exe-review-bot approved its current head commit. Every pull request it
-# sees also gets scope:* and size:* labels.
+# Merges a pull request into development when it only changes src/ tests or
+# the llms text files, stays under the size caps in
+# .github/scripts/classify-pr.mjs, and llm-exe-review-bot approved its current
+# head commit. Docs pages get labeled but always need a person (see the
+# classifier for why). Every pull request it sees gets scope:* and size:* labels.
 #
 # It runs on workflow_run, so this file and the classifier always come from
 # development, never from the pull request being judged.
@@ -92,20 +93,7 @@ jobs:
           fi
 
           gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" | jq -s 'add // []' >"$RUNNER_TEMP/files.json"
-
-          # The classifier needs whole Markdown files to find their front matter.
-          # contents_url is pinned to the PR head. A file that can't be fetched
-          # gets no content, which the classifier treats as a reason to stop.
-          # Past 31 files the file cap stops the merge anyway.
-          echo '{}' >"$RUNNER_TEMP/contents.json"
-          while IFS=$'\t' read -r path url; do
-            gh api "$url" -H "Accept: application/vnd.github.raw" >"$RUNNER_TEMP/content" || continue
-            jq --arg path "$path" --rawfile content "$RUNNER_TEMP/content" '. + {($path): $content}' \
-              "$RUNNER_TEMP/contents.json" >"$RUNNER_TEMP/contents.next"
-            mv "$RUNNER_TEMP/contents.next" "$RUNNER_TEMP/contents.json"
-          done < <(jq -r '[.[] | select(.status != "removed" and (.filename | test("\\.md$"; "i")))] | .[:31][] | [.filename, .contents_url] | @tsv' "$RUNNER_TEMP/files.json")
-          jq --slurpfile contents "$RUNNER_TEMP/contents.json" 'map(. + {content: $contents[0][.filename]})' "$RUNNER_TEMP/files.json" \
-            | node .github/scripts/classify-pr.mjs >"$RUNNER_TEMP/result.json"
+          node .github/scripts/classify-pr.mjs <"$RUNNER_TEMP/files.json" >"$RUNNER_TEMP/result.json"
           result=$(cat "$RUNNER_TEMP/result.json")
           scope=$(jq -r .scope <<<"$result")
           lines=$(jq -r .lines <<<"$result")

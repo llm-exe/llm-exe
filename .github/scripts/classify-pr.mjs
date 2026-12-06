@@ -2,8 +2,7 @@
 // to auto-merge once llm-exe-review-bot has approved it.
 //
 // Input: the array GitHub's "list pull request files" API returns
-// (filename, status, changes, patch, previous_filename), plus `content`, the
-// whole new text, on each Markdown file.
+// (filename, status, changes, patch, previous_filename).
 // Output: { scope, lines, files, labels, eligible, reasons }.
 //
 // .github/workflows/auto-merge-docs-tests.yml runs this from development, so a
@@ -41,12 +40,21 @@ const TEST_FILE = /^src\/.+\.test\.ts$/;
 
 // docs/.vitepress/** is left out on purpose: it is code that runs at docs
 // build. So are CLAUDE.md, AGENTS.md and agent prompts, which steer the agents.
-// Of the static files in docs/public, only the llms text files qualify.
+// Of the static files in docs/public, only the llms text files count as docs.
 const DOCS_FILES = [
   /^docs\/(?!\.vitepress\/).+\.md$/,
   /^docs\/public\/llms[^/]*\.txt$/,
   /^readme\.md$/i,
 ];
+
+// Docs pages and the readme get scope:docs but always need a person. VitePress
+// treats a page much like code: it compiles it into a Vue template, evals ---js
+// front matter, and pulls files into the page at build (<<<, @include, ?raw
+// image imports) in a job that holds deploy credentials. Line rules kept
+// missing new ways in, so none of them vouches for a page. The readme ships to
+// npm and GitHub, so it waits for a person too. That leaves docs/public/llms*.txt,
+// served as plain text, where only links are checked.
+const PERSON_ONLY_DOCS = /\.md$/i;
 
 // Hosts a docs change may link to without a person looking, subdomains
 // included. This lists where we expect docs to point. It does not mean the
@@ -80,81 +88,6 @@ export const ALLOWED_LINK_HOSTS = [
 const FOCUSED_OR_SKIPPED = /\b(?:it|test|describe)\.(?:only|skip)\b|\bx(?:it|test|describe)\s*\(/;
 const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 
-// VitePress compiles docs Markdown into a Vue template, with raw HTML and
-// {key=value} attributes switched on, and it reads front matter at build time.
-// So one Markdown line can run code in a reader's browser, or in the docs build,
-// which holds deploy credentials. This list is a best-effort tripwire for the
-// tricks we know, not a sanitizer: the review bot is still what judges docs
-// content. Every added line is checked, code blocks included, because a false
-// alarm only means a person merges it. Rules marked SPANS_LINES also run on a
-// file's added lines joined together, since HTML lets an attribute's = sit on
-// the next line. ({key=value} blocks can't span lines, and joining them would
-// flag ordinary code samples.)
-const SPANS_LINES = true;
-const ACTIVE_MARKDOWN = [
-  [/\{\{/, "a {{ }} expression, which Vue runs even inside inline code"],
-  // A <name right after a word is usually a generic (Promise<string>), unless
-  // an attribute follows the name, which no generic has. Without attributes
-  // such a tag can't run anything. <!, <? and </ never start a generic, and
-  // VitePress expands <!--@include: --> anywhere in the source.
-  [/<[!?/]|(?:^|[^\w$])<(?!https?:\/\/)[a-z]|<[a-z][\w-]*\s+[\w:@.#-]+\s*=/i, "raw HTML or a Vue component", SPANS_LINES],
-  [/(?:^|[^\w$.-])on[a-z]+\s*=/i, "an inline event handler", SPANS_LINES],
-  // HTML takes an attribute right after a quoted value or a /, no space needed.
-  [/(?:^|[\s"'/])(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive", SPANS_LINES],
-  [/\{[^{}]*=[^{}]*\}/, "a {key=value} attribute block"],
-  [/(?<![\w`~])(?:java|vb|live)script\s*:/i, "a script URL"],
-  [/\bdata:(?=\S)(?!image\/(?:png|jpe?g|gif|webp)[;,])/i, "a data: URL"],
-  [/^-{3}[ \t]*[a-z]/i, "a front matter language, which runs code at docs build"],
-  [/^\s*["']?head["']?\s*:/, "a head: front matter key, which adds tags to the page"],
-  [/^\s*<<</, "a snippet import, which reads files at docs build"],
-  // markdown-it decodes these inside link targets: https&#58;//evil.io works.
-  [/&#|&[a-z][a-z0-9]*;/i, "an HTML character reference, which can hide a link"],
-  // YAML and JS strings decode these, so "\x3cimg" is an <img> tag.
-  [/\\(?:x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})/i, "an escaped character, which front matter decodes into HTML or a link"],
-];
-
-// Front matter is YAML that the default theme renders partly with v-html (the
-// home page hero and features) and that gray-matter evals when it opens with
-// ---js. Escapes hide HTML from any line check, so a change inside it needs a
-// person. Finding it takes the whole new file, which the workflow passes in as
-// `content`.
-function frontMatterLastLine(content) {
-  const lines = content.replace(/^\uFEFF/, "").split("\n");
-  if (!lines[0].startsWith("---")) return 0;
-  const closing = lines.findIndex((line, index) => index > 0 && line.startsWith("---"));
-  return closing === -1 ? lines.length : closing + 1;
-}
-
-// Whether the patch adds or removes a line inside the new file's front matter
-// (lines 1 to lastLine), or removes the --- that opened the old file's front
-// matter, which the new file alone can't show.
-function changesFrontMatter(patch, lastLine) {
-  let oldLine = 0;
-  let newLine = 0;
-  for (const line of patch.split("\n")) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-    if (hunk) {
-      oldLine = Number(hunk[1]);
-      newLine = Number(hunk[2]);
-    } else if (line.startsWith("-")) {
-      if (lastLine > 0 && newLine <= lastLine) return true;
-      if (oldLine === 1 && line.startsWith("----")) return true;
-      oldLine += 1;
-    } else if (line.startsWith("+")) {
-      if (lastLine > 0 && newLine <= lastLine) return true;
-      newLine += 1;
-    } else if (line.startsWith(" ")) {
-      oldLine += 1;
-      newLine += 1;
-    }
-  }
-  return false;
-}
-
-// markdown-it also drops backslash escapes from link targets, so
-// [x](https\://evil.io) links to evil.io. Links are checked both ways.
-const MARKDOWN_ESCAPE = /\\([!-/:-@[-`{-~])/g;
-
 // Browsers accept a lot after http(s): backslashes, user@host, encoded
 // characters. Only a plain host that this file can read is allowed.
 const HTTP_SCHEME = /\bhttps?:/gi;
@@ -162,27 +95,6 @@ const PLAIN_AUTHORITY = /^\/\/([a-z0-9.-]+)(?::\d+)?(?=[/?#)\]>"'`\s,;!*]|$)/i;
 // A link that starts with // takes the docs site's https.
 const PROTOCOL_RELATIVE = /(?:^|[(<"'=:])\s*\/\/(?=[^\s/])/g;
 const OTHER_SCHEME_URL = /\b(?!https?:)([a-z][a-z0-9+.-]*):\/\//gi;
-
-// Markdown link and image targets. Browsers and VitePress rewrite these in too
-// many ways to spot the bad ones (\ and %5C act as /, extra slashes collapse,
-// VitePress decodes some escapes), so each target must look plainly safe
-// instead: an http(s) URL, which linkProblems vets, or a relative path of
-// ordinary characters that doesn't start with //. The \s* lets a target sit on
-// the line after its ]( or ]:, which Markdown allows, so this runs on a file's
-// added lines joined together.
-const LINK_TARGET = /\]\(\s*(<[^>\n]*>|[^\s)]*)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)/gm;
-const PLAIN_RELATIVE_TARGET = /^(?!\/\/)[\w.~/#?=&+-]*$/;
-
-function linkTargetProblems(text) {
-  const problems = [];
-  for (const match of text.matchAll(LINK_TARGET)) {
-    const target = (match[1] ?? match[2]).replace(/^<(.*)>$/, "$1");
-    if (!/^https?:/i.test(target) && !PLAIN_RELATIVE_TARGET.test(target)) {
-      problems.push("has a link target that isn't an http(s) URL or a plain relative path");
-    }
-  }
-  return problems;
-}
 
 function matchesAny(patterns, path) {
   return patterns.some((pattern) => pattern.test(path));
@@ -264,6 +176,10 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
 
     if (kind === "docs") docsLines += file.changes;
     if (kind === "tests") testsLines += file.changes;
+    if (kind === "docs" && PERSON_ONLY_DOCS.test(file.filename)) {
+      reasons.push(`${file.filename}: docs pages need a person`);
+      continue;
+    }
 
     if (typeof file.patch !== "string") {
       if (file.changes > 0) {
@@ -283,31 +199,9 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
       ).length;
     }
     if (kind === "docs") {
-      const problems = new Set(
-        added.flatMap((line) => [
-          ...linkProblems(line),
-          ...linkProblems(line.replace(MARKDOWN_ESCAPE, "$1")),
-        ]),
-      );
-      // docs/public/llms*.txt is served as plain text, so only its links matter.
-      if (file.filename.toLowerCase().endsWith(".md")) {
-        // Deleting a page can't add anything to the site.
-        if (file.status !== "removed") {
-          if (typeof file.content !== "string") {
-            problems.add("came without its full text, so its front matter can't be checked");
-          } else if (changesFrontMatter(file.patch, frontMatterLastLine(file.content))) {
-            problems.add("changes front matter");
-          }
-        }
-        const joined = added.join("\n");
-        for (const problem of linkTargetProblems(joined)) problems.add(problem);
-        for (const [pattern, what, spansLines] of ACTIVE_MARKDOWN) {
-          if ((spansLines && pattern.test(joined)) || added.some((line) => pattern.test(line))) {
-            problems.add(`adds ${what}`);
-          }
-        }
+      for (const problem of new Set(added.flatMap(linkProblems))) {
+        reasons.push(`${file.filename}: ${problem}`);
       }
-      for (const problem of problems) reasons.push(`${file.filename}: ${problem}`);
     }
   }
 

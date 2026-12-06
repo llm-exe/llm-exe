@@ -15,9 +15,24 @@ import { pathToFileURL } from "node:url";
 
 export const LIMITS = { docsLines: 300, testsLines: 600, files: 30 };
 
-// Agent run logs ride along with most bot PRs; they never decide the scope
-// and don't count toward the size caps.
-const IGNORED = [/^scripts\/agents\/logs\/[^/]+\/[^/]+\.md$/];
+// Agent run logs ride along with most bot PRs and don't count toward the
+// scope or the caps. They aren't inert, though: build_prior_context in
+// scripts/agents/config.sh pastes each agent's newest logs into its next
+// prompt. So only a new log, named the way clock_in names it and not dated in
+// the future (where it would stay "newest" for good), rides along. Editing,
+// deleting or renaming a log counts as code. What a log says is the review's
+// call, like docs content.
+const AGENT_LOG = /^scripts\/agents\/logs\/[a-z-]+\/(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})\.md$/;
+// clock_in stamps the machine's local time, so allow a day for time zones.
+const LOG_CLOCK_SLACK_MS = 24 * 60 * 60 * 1000;
+
+function isNewAgentLog(file, now) {
+  const match = AGENT_LOG.exec(file.filename);
+  // GitHub marks renames and copies with their own status, never "added".
+  if (!match || file.status !== "added") return false;
+  const written = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}Z`);
+  return written <= now.getTime() + LOG_CLOCK_SLACK_MS;
+}
 
 // Only src/ tests. examples/**/*.test.ts runs in publish-release.yml and
 // test-package.yml with live provider and AWS keys in the environment, so a
@@ -166,7 +181,6 @@ function matchesAny(patterns, path) {
 }
 
 function kindOf(path) {
-  if (matchesAny(IGNORED, path)) return "ignored";
   if (TEST_FILE.test(path)) return "tests";
   if (matchesAny(DOCS_FILES, path)) return "docs";
   return "code";
@@ -213,7 +227,7 @@ function sizeLabel(lines) {
   return "size:XL";
 }
 
-export function classifyPullRequest(files, limits = LIMITS) {
+export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
   const reasons = [];
   const kinds = new Set();
   let docsLines = 0;
@@ -224,12 +238,12 @@ export function classifyPullRequest(files, limits = LIMITS) {
   let removedTestCases = 0;
 
   for (const file of files) {
+    if (isNewAgentLog(file, now)) continue;
     const kind = kindOf(file.filename);
     // A rename out of source into a test or docs path still changes source.
     const previousKind = file.previous_filename
       ? kindOf(file.previous_filename)
       : kind;
-    if (kind === "ignored" && previousKind === "ignored") continue;
 
     counted += 1;
     lines += file.changes;

@@ -21,11 +21,12 @@ test("a tests-only PR is eligible", () => {
   assert.equal(result.files, 1, "the agent log is not counted");
 });
 
-test("an llms text file change is eligible", () => {
+test("an llms text file gets scope:docs but needs a person", () => {
   const result = classifyPullRequest([file("docs/public/llms.txt", "@@ -1 +1 @@\n-old\n+new")]);
   assert.equal(result.scope, "docs");
-  assert.equal(result.eligible, true);
+  assert.equal(result.eligible, false);
   assert.deepEqual(result.labels, ["scope:docs", "size:S"]);
+  assert.match(result.reasons.join("\n"), /docs\/public\/llms\.txt: docs need a person/);
 });
 
 test("a docs page gets scope:docs but needs a person", () => {
@@ -36,7 +37,7 @@ test("a docs page gets scope:docs but needs a person", () => {
   assert.equal(result.scope, "docs");
   assert.equal(result.eligible, false);
   assert.deepEqual(result.labels, ["scope:docs", "size:S"]);
-  assert.match(result.reasons.join("\n"), /docs\/parser\/included-parsers\.md: docs pages need a person/);
+  assert.match(result.reasons.join("\n"), /docs\/parser\/included-parsers\.md: docs need a person/);
 });
 
 test("any change to a docs page needs a person, a rename or deletion included", () => {
@@ -47,7 +48,7 @@ test("any change to a docs page needs a person, a rename or deletion included", 
   ]) {
     const result = classifyPullRequest([page]);
     assert.equal(result.eligible, false, page.filename);
-    assert.match(result.reasons.join("\n"), /docs pages need a person/);
+    assert.match(result.reasons.join("\n"), /docs need a person/);
   }
 });
 
@@ -68,13 +69,13 @@ test("tests under examples/ need a person because they run with live keys", () =
   assert.equal(result.eligible, false);
 });
 
-test("an llms text and tests PR is eligible and gets both labels", () => {
+test("a docs and tests PR gets both labels but needs a person", () => {
   const result = classifyPullRequest([
     file(LLMS, "+a line"),
     file("src/index.test.ts", '+  it("exports", () => {});'),
   ]);
   assert.equal(result.scope, "docs+tests");
-  assert.equal(result.eligible, true);
+  assert.equal(result.eligible, false);
   assert.deepEqual(result.labels, ["scope:docs", "scope:tests", "size:S"]);
 });
 
@@ -229,74 +230,19 @@ test("deleting a whole test file is blocked", () => {
   assert.equal(result.eligible, false);
 });
 
-test("a link to an unknown host blocks an llms text change", () => {
+test("a test file GitHub sent no diff for is blocked", () => {
   const result = classifyPullRequest([
-    file(LLMS, "+See [this](https://example-phish.io/login)."),
-  ]);
-  assert.equal(result.eligible, false);
-  assert.match(result.reasons.join("\n"), /links to example-phish\.io/);
-});
-
-test("links to allowed hosts and their subdomains pass", () => {
-  const result = classifyPullRequest([
-    file(
-      LLMS,
-      [
-        "+[docs](https://platform.openai.com/docs/models)",
-        "+[repo](https://github.com/llm-exe/llm-exe/issues/1)",
-        "+run `curl http://localhost:11434/api/chat`",
-        "+[spec](https://www.json-schema.org/draft/2020-12)",
-        "+See https://llm-exe.com.",
-        '+createChatPrompt("Hi {{name}}")',
-      ].join("\n"),
-    ),
-  ]);
-  assert.equal(result.eligible, true, result.reasons.join("\n"));
-});
-
-test("an existing unknown link that is only removed does not block", () => {
-  const result = classifyPullRequest([
-    file(LLMS, "-[old](https://example-phish.io/x)"),
-  ]);
-  assert.equal(result.eligible, true);
-});
-
-for (const [line, reason] of [
-  ['<a href="//evil.io/x">x</a>', /links to evil\.io/],
-  ["[x](//evil.io/x)", /links to evil\.io/],
-  ["  link: //evil.io/start", /links to evil\.io/],
-  ["[x]://evil.io", /links to evil\.io/],
-  ["<https://evil.io>", /links to evil\.io/],
-  ['<a href="https://evil.io\\.llm-exe.com/">x</a>', /can't read/],
-  ["[x](https:\\\\evil.io)", /can't read/],
-  ["[x](https://llm-exe.com@evil.io/)", /can't read/],
-  ["[x](https://evil.io%2f.llm-exe.com/)", /can't read/],
-  ["[x](ftp://files.example/x)", /ftp:\/\/, only http and https/],
-]) {
-  test(`llms text link ${JSON.stringify(line)} is blocked`, () => {
-    const result = classifyPullRequest([file(LLMS, `+${line}`)]);
-    assert.equal(result.eligible, false);
-    assert.match(result.reasons.join("\n"), reason);
-  });
-}
-
-test("a docs or test file GitHub sent no diff for is blocked", () => {
-  const result = classifyPullRequest([
-    { filename: LLMS, status: "modified", changes: 4000 },
+    { filename: "src/a.test.ts", status: "modified", changes: 4000 },
   ]);
   assert.equal(result.eligible, false);
   assert.match(result.reasons.join("\n"), /no diff to inspect/);
 });
 
-test("size caps hold docs, tests and file counts", () => {
+test("size caps hold test lines and file counts", () => {
   const big = (n) => Array.from({ length: n }, (_, i) => `+line ${i}`).join("\n");
 
-  const docs = classifyPullRequest([file(LLMS, big(LIMITS.docsLines + 1))]);
-  assert.equal(docs.eligible, false);
-  assert.match(docs.reasons.join("\n"), /docs lines changed, over the 300 cap/);
-
-  const atDocsCap = classifyPullRequest([file(LLMS, big(LIMITS.docsLines))]);
-  assert.equal(atDocsCap.eligible, true);
+  const atTestsCap = classifyPullRequest([file("src/a.test.ts", big(LIMITS.testsLines))]);
+  assert.equal(atTestsCap.eligible, true, atTestsCap.reasons.join("\n"));
 
   const tests = classifyPullRequest([file("src/a.test.ts", big(LIMITS.testsLines + 1))]);
   assert.equal(tests.eligible, false);

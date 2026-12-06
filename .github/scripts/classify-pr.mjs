@@ -28,8 +28,10 @@ const DOCS_FILES = [
   /^readme\.md$/i,
 ];
 
-// Hosts a docs change may link to without a person looking. Subdomains of
-// each are allowed too. A link anywhere else holds the PR for a human.
+// Hosts a docs change may link to without a person looking, subdomains
+// included. This lists where we expect docs to point. It does not mean the
+// content there is safe: anyone can publish on github.com,
+// githubusercontent.com or npmjs.com. A link anywhere else needs a person.
 export const ALLOWED_LINK_HOSTS = [
   "llm-exe.com",
   "github.com",
@@ -58,10 +60,32 @@ export const ALLOWED_LINK_HOSTS = [
 const FOCUSED_OR_SKIPPED = /\b(?:it|test|describe)\.(?:only|skip)\b|\bx(?:it|test|describe)\s*\(/;
 const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 
-// VitePress renders Markdown through Vue, so these run in readers' browsers.
-const ACTIVE_HTML = /<\s*(?:script|iframe|object|embed)\b|javascript:/i;
+// VitePress compiles docs Markdown into a Vue template, with raw HTML and
+// {key=value} attributes switched on, and it reads front matter at build time.
+// So one Markdown line can run code in a reader's browser, or in the docs build,
+// which holds deploy credentials. Every added line is checked, code blocks
+// included: telling code from prose needs the whole file, and a false alarm
+// only means a person merges it.
+const ACTIVE_MARKDOWN = [
+  [/\{\{/, "a {{ }} expression, which Vue runs even inside inline code"],
+  [/(?:^|[^\w$])<(?!https?:\/\/)[a-z!?/]/i, "raw HTML or a Vue component"],
+  [/(?:^|[^\w$.-])on[a-z]+\s*=/i, "an inline event handler"],
+  [/(?:^|\s)(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive"],
+  [/\{[^{}]*=[^{}]*\}/, "a {key=value} attribute block"],
+  [/(?<![\w`~])(?:java|vb|live)script\s*:/i, "a script URL"],
+  [/\bdata:(?=\S)(?!image\/(?:png|jpe?g|gif|webp)[;,])/i, "a data: URL"],
+  [/^-{3}[ \t]*[a-z]/i, "a front matter language, which runs code at docs build"],
+  [/^\s*["']?head["']?\s*:/, "a head: front matter key, which adds tags to the page"],
+  [/^\s*<<</, "a snippet import, which reads files at docs build"],
+];
 
-const URL_HOST = /\bhttps?:\/\/([^\s/?#)\]>"'`<]+)/gi;
+// Browsers accept a lot after http(s): backslashes, user@host, encoded
+// characters. Only a plain host that this file can read is allowed.
+const HTTP_SCHEME = /\bhttps?:/gi;
+const PLAIN_AUTHORITY = /^\/\/([a-z0-9.-]+)(?::\d+)?(?=[/?#)\]>"'`\s,;!*]|$)/i;
+// A link that starts with // takes the docs site's https.
+const PROTOCOL_RELATIVE = /(?:^|[(<"'=]|:\s)\s*\/\/(?=[^\s/])/g;
+const OTHER_SCHEME_URL = /\b(?!https?:)([a-z][a-z0-9+.-]*):\/\//gi;
 
 function matchesAny(patterns, path) {
   return patterns.some((pattern) => pattern.test(path));
@@ -82,10 +106,30 @@ function changedLines(patch, sign) {
 }
 
 function hostAllowed(rawHost) {
-  const host = rawHost.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  const host = rawHost.toLowerCase().replace(/\.+$/, "");
   return ALLOWED_LINK_HOSTS.some(
     (allowed) => host === allowed || host.endsWith(`.${allowed}`),
   );
+}
+
+function linkProblems(line) {
+  const problems = [];
+  const authorityStarts = [
+    ...[...line.matchAll(HTTP_SCHEME)].map((m) => m.index + m[0].length),
+    ...[...line.matchAll(PROTOCOL_RELATIVE)].map((m) => m.index + m[0].length - 2),
+  ];
+  for (const start of authorityStarts) {
+    const authority = PLAIN_AUTHORITY.exec(line.slice(start));
+    if (!authority) {
+      problems.push("has a URL whose host this check can't read");
+    } else if (!hostAllowed(authority[1])) {
+      problems.push(`links to ${authority[1].toLowerCase()}, which is not on the allowlist`);
+    }
+  }
+  for (const match of line.matchAll(OTHER_SCHEME_URL)) {
+    problems.push(`links with ${match[1].toLowerCase()}://, only http and https are allowed`);
+  }
+  return problems;
 }
 
 function sizeLabel(lines) {
@@ -143,17 +187,14 @@ export function classifyPullRequest(files, limits = LIMITS) {
       ).length;
     }
     if (kind === "docs") {
-      if (added.some((line) => ACTIVE_HTML.test(line))) {
-        reasons.push(`${file.filename}: adds a script, iframe or javascript: link`);
-      }
-      const hosts = new Set(
-        added.flatMap((line) => [...line.matchAll(URL_HOST)].map((m) => m[1])),
-      );
-      for (const host of hosts) {
-        if (!hostAllowed(host)) {
-          reasons.push(`${file.filename}: links to ${host}, which is not on the allowlist`);
+      const problems = new Set(added.flatMap(linkProblems));
+      // docs/public/*.txt is served as plain text, so only its links matter.
+      if (file.filename.toLowerCase().endsWith(".md")) {
+        for (const [pattern, what] of ACTIVE_MARKDOWN) {
+          if (added.some((line) => pattern.test(line))) problems.add(`adds ${what}`);
         }
       }
+      for (const problem of problems) reasons.push(`${file.filename}: ${problem}`);
     }
   }
 

@@ -181,15 +181,83 @@ test("an existing unknown link that is only removed does not block", () => {
   assert.equal(result.eligible, true);
 });
 
-test("script tags and javascript: links block a docs PR", () => {
-  for (const line of [
-    "+<script setup>alert(1)</script>",
-    "+<iframe src='https://github.com'></iframe>",
-    "+[x](javascript:alert(1))",
-  ]) {
-    const result = classifyPullRequest([file("docs/intro/index.md", line)]);
-    assert.equal(result.eligible, false, line);
-  }
+for (const [line, reason] of [
+  ["<script setup>alert(1)</script>", /raw HTML/],
+  ["<iframe src='https://github.com'></iframe>", /raw HTML/],
+  ['<img src=x onerror="alert(1)">', /raw HTML/],
+  ["  onerror=\"alert(1)\"", /event handler/],
+  ["<!--@include: ../../.env-->", /raw HTML/],
+  ["[x](javascript:alert(1))", /script URL/],
+  ["[x](data:text/html,hi)", /data: URL/],
+  ['# Title {onclick="alert(1)"}', /attribute block/],
+  ["[x](https://llm-exe.com){onmouseover=alert(1)}", /attribute block/],
+  ["Hello {{ ''.constructor.constructor('alert(1)')() }}", /\{\{ \}\} expression/],
+  ["Use `{{name}}` here", /\{\{ \}\} expression/],
+  ['  @click="go()"', /Vue directive/],
+  ['  v-on:click="go()"', /Vue directive/],
+  ['  v-html="x"', /Vue directive/],
+  ["---js", /front matter language/],
+  ["head:", /head: front matter key/],
+  ["<<< @/../.env", /snippet import/],
+]) {
+  test(`docs line ${JSON.stringify(line)} is blocked`, () => {
+    const result = classifyPullRequest([file("docs/intro/index.md", `+${line}`)]);
+    assert.equal(result.eligible, false);
+    assert.match(result.reasons.join("\n"), reason);
+  });
+}
+
+for (const [line, reason] of [
+  ['<a href="//evil.io/x">x</a>', /links to evil\.io/],
+  ["[x](//evil.io/x)", /links to evil\.io/],
+  ["  link: //evil.io/start", /links to evil\.io/],
+  ["<https://evil.io>", /links to evil\.io/],
+  ['<a href="https://evil.io\\.llm-exe.com/">x</a>', /can't read/],
+  ["[x](https:\\\\evil.io)", /can't read/],
+  ["[x](https://llm-exe.com@evil.io/)", /can't read/],
+  ["[x](https://evil.io%2f.llm-exe.com/)", /can't read/],
+  ["[x](ftp://files.example/x)", /ftp:\/\/, only http and https/],
+]) {
+  test(`docs link ${JSON.stringify(line)} is blocked`, () => {
+    const result = classifyPullRequest([file("docs/intro/index.md", `+${line}`)]);
+    assert.equal(result.eligible, false);
+    assert.match(result.reasons.join("\n"), reason);
+  });
+}
+
+test("ordinary docs lines are not mistaken for active content", () => {
+  const result = classifyPullRequest([
+    file(
+      "docs/intro/index.md",
+      [
+        "+const x: Promise<string[]> = run<{ a: string }>(input);",
+        "+```javascript:no-line-numbers",
+        "+  data: { text },",
+        "+  metadata: {},",
+        "+![chart](data:image/png;base64,AAAA)",
+        "+See <https://llm-exe.com/parser/> and https://llm-exe.com.",
+        "+  baseUrl: \"http://localhost:8000/v1\",",
+        "+// a comment in a code block",
+        "+## Custom anchor {#custom-anchor}",
+        "+| --- | --- |",
+        "+---",
+        "+if (a < b && onSuccess) run();",
+      ].join("\n"),
+    ),
+  ]);
+  assert.deepEqual(result.reasons, []);
+});
+
+test("plain-text files in docs/public only get the link check", () => {
+  const template = classifyPullRequest([
+    file("docs/public/llms-full.txt", '+createChatPrompt("Hi {{name}}")'),
+  ]);
+  assert.equal(template.eligible, true, template.reasons.join("\n"));
+
+  const link = classifyPullRequest([
+    file("docs/public/llms-full.txt", "+[x](https://evil.io)"),
+  ]);
+  assert.equal(link.eligible, false);
 });
 
 test("a docs or test file GitHub sent no diff for is blocked", () => {

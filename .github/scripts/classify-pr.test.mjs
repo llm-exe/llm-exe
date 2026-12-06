@@ -199,6 +199,9 @@ for (const [line, reason] of [
   ["---js", /front matter language/],
   ["head:", /head: front matter key/],
   ["<<< @/../.env", /snippet import/],
+  ['  tagline: "\\x3cimg src=x\\x20onerror=alert(1)\\x3e"', /escaped character/],
+  ['      link: "\\x2f\\x2fevil.io"', /escaped character/],
+  ['  details: "\\u003cscript\\u003e"', /escaped character/],
 ]) {
   test(`docs line ${JSON.stringify(line)} is blocked`, () => {
     const result = classifyPullRequest([file("docs/intro/index.md", `+${line}`)]);

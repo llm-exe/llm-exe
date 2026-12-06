@@ -66,9 +66,10 @@ const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 // VitePress compiles docs Markdown into a Vue template, with raw HTML and
 // {key=value} attributes switched on, and it reads front matter at build time.
 // So one Markdown line can run code in a reader's browser, or in the docs build,
-// which holds deploy credentials. Every added line is checked, code blocks
-// included: telling code from prose needs the whole file, and a false alarm
-// only means a person merges it.
+// which holds deploy credentials. This list is a best-effort tripwire for the
+// tricks we know, not a sanitizer: the review bot is still what judges docs
+// content. Every added line is checked, code blocks included, because a false
+// alarm only means a person merges it.
 const ACTIVE_MARKDOWN = [
   [/\{\{/, "a {{ }} expression, which Vue runs even inside inline code"],
   [/(?:^|[^\w$])<(?!https?:\/\/)[a-z!?/]/i, "raw HTML or a Vue component"],
@@ -82,6 +83,8 @@ const ACTIVE_MARKDOWN = [
   [/^\s*<<</, "a snippet import, which reads files at docs build"],
   // markdown-it decodes these inside link targets: https&#58;//evil.io works.
   [/&#|&[a-z][a-z0-9]*;/i, "an HTML character reference, which can hide a link"],
+  // YAML and JS strings decode these, so "\x3cimg" is an <img> tag.
+  [/\\(?:x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})/i, "an escaped character, which front matter decodes into HTML or a link"],
 ];
 
 // markdown-it also drops backslash escapes from link targets, so

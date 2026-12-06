@@ -221,13 +221,24 @@ test("removing test cases blocks a tests PR, renaming one does not", () => {
   assert.equal(renamed.eligible, true);
 });
 
-test("deleting a whole test file is blocked", () => {
+test("deleting a test file is blocked, even with as many cases added elsewhere", () => {
   const result = classifyPullRequest([
-    file("src/a.test.ts", '-describe("a", () => {\n-  it("works", () => {});\n-});', {
+    file("src/parser/parsers/JsonParser.test.ts", '-describe("json", () => {\n-  it("parses", () => {});\n-  it("validates schema", () => {});\n-});', {
       status: "removed",
     }),
+    file("src/b.test.ts", '+  it("x", () => {});\n+  it("y", () => {});'),
   ]);
   assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /JsonParser\.test\.ts: deletes a test file/);
+});
+
+test("cases removed from one file can't be offset by cases added to another", () => {
+  const result = classifyPullRequest([
+    file("src/a.test.ts", '-  it("a", () => { expect(parse(x)).toBe(1); });\n-  test.concurrent.each([1])("b", async () => {});'),
+    file("src/b.test.ts", '+  it("x", () => {});\n+  it("y", () => {});'),
+  ]);
+  assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /src\/a\.test\.ts: removes more test cases than it adds \(2 removed, 0 added\)/);
 });
 
 test("a test file GitHub sent no diff for is blocked", () => {

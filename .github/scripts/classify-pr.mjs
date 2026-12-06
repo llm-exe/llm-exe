@@ -60,7 +60,8 @@ const DOCS_FILES = [
 // across lines is caught too.
 const FOCUSED_OR_SKIPPED =
   /\b(?:it|test|describe)(?:\s*\.\s*\w+)*\s*(?:\.\s*(?:only|skip|todo)\b|\[)|\b[fx](?:it|test|describe)\b\s*[.(]/;
-const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
+// One test case: it(...), test.each(...)(...), test.concurrent.each(...) and so on.
+const TEST_CASE = /^\s*(?:it|test)(?:\s*\.\s*\w+)*\s*[(`]/;
 
 function matchesAny(patterns, path) {
   return patterns.some((pattern) => pattern.test(path));
@@ -92,8 +93,6 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
   let testsLines = 0;
   let lines = 0;
   let counted = 0;
-  let addedTestCases = 0;
-  let removedTestCases = 0;
 
   for (const file of files) {
     if (isNewAgentLog(file, now)) continue;
@@ -118,6 +117,10 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
     }
     testsLines += file.changes;
 
+    if (file.status === "removed") {
+      reasons.push(`${file.filename}: deletes a test file`);
+      continue;
+    }
     if (typeof file.patch !== "string") {
       if (file.changes > 0) {
         reasons.push(`${file.filename}: GitHub sent no diff to inspect`);
@@ -129,10 +132,15 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
     if (FOCUSED_OR_SKIPPED.test(added.join("\n"))) {
       reasons.push(`${file.filename}: adds a focused, skipped or todo test`);
     }
-    addedTestCases += added.filter((line) => TEST_CASE.test(line)).length;
-    removedTestCases += changedLines(file.patch, "-").filter((line) =>
-      TEST_CASE.test(line),
-    ).length;
+    // Counted per file, so cases removed here can't be offset by trivial
+    // ones added somewhere else. Moving tests between files needs a person.
+    const addedCases = added.filter((line) => TEST_CASE.test(line)).length;
+    const removedCases = changedLines(file.patch, "-").filter((line) => TEST_CASE.test(line)).length;
+    if (removedCases > addedCases) {
+      reasons.push(
+        `${file.filename}: removes more test cases than it adds (${removedCases} removed, ${addedCases} added)`,
+      );
+    }
   }
 
   const scope = kinds.has("code")
@@ -147,11 +155,6 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
 
   if (scope === "code") reasons.unshift("changes files outside docs and tests");
   if (scope === "none") reasons.unshift("changes no docs or test files");
-  if (removedTestCases > addedTestCases) {
-    reasons.push(
-      `removes more test cases than it adds (${removedTestCases} removed, ${addedTestCases} added)`,
-    );
-  }
   if (testsLines > limits.testsLines) {
     reasons.push(`${testsLines} test lines changed, over the ${limits.testsLines} cap`);
   }

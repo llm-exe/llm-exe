@@ -1,0 +1,158 @@
+name: Agent / Auto Merge Tests
+
+# Merges a pull request into development when it only changes src/ tests,
+# stays under the size caps in .github/scripts/classify-pr.mjs, and
+# llm-exe-review-bot approved its current head commit. Every pull request it
+# sees gets scope:* and size:* labels. Docs get labeled but always need a person
+# (the classifier says why).
+#
+# It runs on workflow_run, so this file and the classifier always come from
+# development, never from the pull request being judged.
+#
+# Repository variables (Settings > Secrets and variables > Actions):
+#   AUTOMERGE_MODE     off | dry-run | on. Unset means dry-run: label the PR and
+#                      comment when it would have merged, but never merge.
+#   AUTOMERGE_AUTHORS  comma-separated author logins allowed to auto-merge.
+#                      Unset means llm-exe-bot[bot] only.
+# Put a no-automerge label on a pull request to keep it out.
+
+on:
+  workflow_run:
+    workflows: ["Agent / Review PR"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    # Fork PRs never get a review approval, so there is nothing to do for them.
+    if: >-
+      vars.AUTOMERGE_MODE != 'off' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+
+      - name: Test the classifier
+        run: node --test .github/scripts/classify-pr.test.mjs
+
+      - name: Generate bot token
+        id: bot-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Classify, label and merge
+        env:
+          GH_TOKEN: ${{ steps.bot-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ vars.AUTOMERGE_MODE || 'dry-run' }}
+          AUTHORS: ${{ vars.AUTOMERGE_AUTHORS || 'llm-exe-bot[bot]' }}
+          REVIEW_BOT: llm-exe-review-bot[bot]
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+
+          if [ "$RUN_EVENT" = "workflow_dispatch" ]; then
+            # Re-reviews are dispatched on development; agent-review-pr.yml
+            # puts the pull request number in the run name.
+            pr=$(printf '%s\n' "$RUN_TITLE" | sed -nE 's|^Agent / Review PR #([0-9]+)$|\1|p')
+          else
+            pr=$(gh api "repos/$REPO/commits/$RUN_HEAD_SHA/pulls" \
+              --jq "[.[] | select(.state == \"open\" and .head.repo.full_name == \"$REPO\")] | first | .number // empty")
+          fi
+          if [ -z "$pr" ]; then
+            echo "No open pull request for this run."
+            exit 0
+          fi
+
+          pr_json=$(gh api "repos/$REPO/pulls/$pr")
+          field() { jq -r "$1" <<<"$pr_json"; }
+          if [ "$(field .state)" != "open" ] || [ "$(field .base.ref)" != "development" ] \
+            || [ "$(field .head.repo.full_name)" != "$REPO" ]; then
+            echo "PR #$pr is not an open same-repo PR into development."
+            exit 0
+          fi
+          head=$(field .head.sha)
+          author=$(field .user.login)
+          if [ "$RUN_EVENT" != "workflow_dispatch" ] && [ "$head" != "$RUN_HEAD_SHA" ]; then
+            echo "PR #$pr has a newer commit than this run; its own run will decide."
+            exit 0
+          fi
+
+          gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" | jq -s 'add // []' >"$RUNNER_TEMP/files.json"
+          node .github/scripts/classify-pr.mjs <"$RUNNER_TEMP/files.json" >"$RUNNER_TEMP/result.json"
+          result=$(cat "$RUNNER_TEMP/result.json")
+          scope=$(jq -r .scope <<<"$result")
+          lines=$(jq -r .lines <<<"$result")
+
+          # Labels are a convenience: a failure here never blocks the decision.
+          for label in $(jq -r '.labels[]' <<<"$result"); do
+            gh api -X POST "repos/$REPO/labels" -f name="$label" -f color=ededed \
+              -f description="Set by Agent / Auto Merge Tests" >/dev/null 2>&1 || true
+          done
+          for label in $(field '.labels[].name' | grep -E '^(scope|size):' || true); do
+            if ! jq -e --arg l "$label" '.labels | index($l)' <<<"$result" >/dev/null; then
+              gh api -X DELETE "repos/$REPO/issues/$pr/labels/$label" >/dev/null 2>&1 || true
+            fi
+          done
+          jq '{labels}' <<<"$result" | gh api -X POST "repos/$REPO/issues/$pr/labels" --input - >/dev/null \
+            || echo "::warning::Could not label PR #$pr."
+
+          reasons=()
+          while IFS= read -r reason; do reasons+=("$reason"); done < <(jq -r '.reasons[]' <<<"$result")
+          [ "$RUN_CONCLUSION" = "success" ] || reasons+=("the review run ended with $RUN_CONCLUSION")
+          [ "$(field .draft)" = "false" ] || reasons+=("it is a draft")
+          [[ ",$AUTHORS," == *",$author,"* ]] || reasons+=("$author is not in AUTOMERGE_AUTHORS")
+          if field '.labels[].name' | grep -qx 'no-automerge'; then reasons+=("it has the no-automerge label"); fi
+
+          last_bot_review=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews?per_page=100" | jq -rs --arg bot "$REVIEW_BOT" \
+            '[add // [] | .[] | select(.user.login == $bot and (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))] | last | if . == null then "none" else "\(.state) \(.commit_id)" end')
+          [ "$last_bot_review" = "APPROVED $head" ] \
+            || reasons+=("$REVIEW_BOT has not approved commit ${head:0:7} (latest: $last_bot_review)")
+          decision=$(gh pr view "$pr" --repo "$REPO" --json reviewDecision --jq .reviewDecision)
+          [ "$decision" = "APPROVED" ] || reasons+=("review decision is ${decision:-none}")
+
+          {
+            echo "### PR #$pr: $scope, $lines lines, mode \`$MODE\`"
+            if [ ${#reasons[@]} -eq 0 ]; then
+              echo "Eligible to auto-merge."
+            else
+              echo "Not auto-merging:"
+              printf -- '- %s\n' "${reasons[@]}"
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+
+          if [ ${#reasons[@]} -gt 0 ]; then
+            printf 'PR #%s stays open: %s\n' "$pr" "$(IFS=';'; echo "${reasons[*]}")"
+            exit 0
+          fi
+
+          summary="$scope change, $lines lines, approved by $REVIEW_BOT on ${head:0:7} with tests passing"
+          marker="<!-- auto-merge-tests $head -->"
+          if [ "$MODE" = "on" ]; then
+            gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=merge -f sha="$head" >/dev/null
+            gh pr comment "$pr" --repo "$REPO" \
+              --body "Auto-merged: $summary. Set the \`AUTOMERGE_MODE\` variable to \`off\` to stop this. $marker"
+            echo "Merged PR #$pr."
+          else
+            posted=$(gh api --paginate "repos/$REPO/issues/$pr/comments?per_page=100" | jq -s --arg marker "$marker" \
+              '[add // [] | .[] | select(.body | contains($marker))] | length')
+            if [ "$posted" = "0" ]; then
+              gh pr comment "$pr" --repo "$REPO" \
+                --body "Auto-merge dry run: this would have merged ($summary). Set the \`AUTOMERGE_MODE\` variable to \`on\` to let it. $marker"
+            fi
+            echo "Dry run: PR #$pr would have merged."
+          fi

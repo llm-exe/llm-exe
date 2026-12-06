@@ -1,5 +1,6 @@
 name: Agent / Review PR
 # Re-reviews are dispatched on development, so name those runs after their PR.
+# auto-merge-tests.yml reads the PR number from this name.
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('Agent / Review PR #{0}', inputs.pr_number) || github.event.pull_request.title }}"
 
 on:

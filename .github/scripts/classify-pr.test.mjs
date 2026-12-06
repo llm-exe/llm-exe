@@ -211,12 +211,20 @@ for (const [line, reason] of [
   ['<a href="//evil.io/x">x</a>', /links to evil\.io/],
   ["[x](//evil.io/x)", /links to evil\.io/],
   ["  link: //evil.io/start", /links to evil\.io/],
+  ["[x]://evil.io", /links to evil\.io/],
   ["<https://evil.io>", /links to evil\.io/],
   ['<a href="https://evil.io\\.llm-exe.com/">x</a>', /can't read/],
   ["[x](https:\\\\evil.io)", /can't read/],
   ["[x](https://llm-exe.com@evil.io/)", /can't read/],
   ["[x](https://evil.io%2f.llm-exe.com/)", /can't read/],
   ["[x](ftp://files.example/x)", /ftp:\/\/, only http and https/],
+  ["[x](https\\://evil.io)", /links to evil\.io/],
+  ["[x](https:\\/\\/evil.io)", /links to evil\.io/],
+  ["[x](\\/\\/evil.io)", /links to evil\.io/],
+  ["[x](https&#58;//evil.io/login)", /character reference/],
+  ["[x](https&colon;//evil.io)", /character reference/],
+  ["[x](HTTPS&#58;&#47;&#47;evil.io)", /character reference/],
+  ["[x]: https&#x3a;//evil.io", /character reference/],
 ]) {
   test(`docs link ${JSON.stringify(line)} is blocked`, () => {
     const result = classifyPullRequest([file("docs/intro/index.md", `+${line}`)]);
@@ -242,6 +250,7 @@ test("ordinary docs lines are not mistaken for active content", () => {
         "+| --- | --- |",
         "+---",
         "+if (a < b && onSuccess) run();",
+        "+Escape a pipe as \\| in a table, and R&D & more.",
       ].join("\n"),
     ),
   ]);

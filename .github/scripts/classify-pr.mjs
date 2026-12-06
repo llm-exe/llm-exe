@@ -77,14 +77,20 @@ const ACTIVE_MARKDOWN = [
   [/^-{3}[ \t]*[a-z]/i, "a front matter language, which runs code at docs build"],
   [/^\s*["']?head["']?\s*:/, "a head: front matter key, which adds tags to the page"],
   [/^\s*<<</, "a snippet import, which reads files at docs build"],
+  // markdown-it decodes these inside link targets: https&#58;//evil.io works.
+  [/&#|&[a-z][a-z0-9]*;/i, "an HTML character reference, which can hide a link"],
 ];
+
+// markdown-it also drops backslash escapes from link targets, so
+// [x](https\://evil.io) links to evil.io. Links are checked both ways.
+const MARKDOWN_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
 // Browsers accept a lot after http(s): backslashes, user@host, encoded
 // characters. Only a plain host that this file can read is allowed.
 const HTTP_SCHEME = /\bhttps?:/gi;
 const PLAIN_AUTHORITY = /^\/\/([a-z0-9.-]+)(?::\d+)?(?=[/?#)\]>"'`\s,;!*]|$)/i;
 // A link that starts with // takes the docs site's https.
-const PROTOCOL_RELATIVE = /(?:^|[(<"'=]|:\s)\s*\/\/(?=[^\s/])/g;
+const PROTOCOL_RELATIVE = /(?:^|[(<"'=:])\s*\/\/(?=[^\s/])/g;
 const OTHER_SCHEME_URL = /\b(?!https?:)([a-z][a-z0-9+.-]*):\/\//gi;
 
 function matchesAny(patterns, path) {
@@ -187,7 +193,12 @@ export function classifyPullRequest(files, limits = LIMITS) {
       ).length;
     }
     if (kind === "docs") {
-      const problems = new Set(added.flatMap(linkProblems));
+      const problems = new Set(
+        added.flatMap((line) => [
+          ...linkProblems(line),
+          ...linkProblems(line.replace(MARKDOWN_ESCAPE, "$1")),
+        ]),
+      );
       // docs/public/*.txt is served as plain text, so only its links matter.
       if (file.filename.toLowerCase().endsWith(".md")) {
         for (const [pattern, what] of ACTIVE_MARKDOWN) {

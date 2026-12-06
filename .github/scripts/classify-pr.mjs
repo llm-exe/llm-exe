@@ -78,11 +78,14 @@ const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 const SPANS_LINES = true;
 const ACTIVE_MARKDOWN = [
   [/\{\{/, "a {{ }} expression, which Vue runs even inside inline code"],
-  // A < right after a word is usually a generic (Promise<string>), unless an
-  // attribute follows the name, which no generic has.
-  [/(?:^|[^\w$])<(?!https?:\/\/)[a-z!?/]|<[a-z][\w-]*\s+[\w:@.#-]+\s*=/i, "raw HTML or a Vue component", SPANS_LINES],
+  // A <name right after a word is usually a generic (Promise<string>), unless
+  // an attribute follows the name, which no generic has. Without attributes
+  // such a tag can't run anything. <!, <? and </ never start a generic, and
+  // VitePress expands <!--@include: --> anywhere in the source.
+  [/<[!?/]|(?:^|[^\w$])<(?!https?:\/\/)[a-z]|<[a-z][\w-]*\s+[\w:@.#-]+\s*=/i, "raw HTML or a Vue component", SPANS_LINES],
   [/(?:^|[^\w$.-])on[a-z]+\s*=/i, "an inline event handler", SPANS_LINES],
-  [/(?:^|\s)(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive", SPANS_LINES],
+  // HTML takes an attribute right after a quoted value or a /, no space needed.
+  [/(?:^|[\s"'/])(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive", SPANS_LINES],
   [/\{[^{}]*=[^{}]*\}/, "a {key=value} attribute block"],
   [/(?<![\w`~])(?:java|vb|live)script\s*:/i, "a script URL"],
   [/\bdata:(?=\S)(?!image\/(?:png|jpe?g|gif|webp)[;,])/i, "a data: URL"],

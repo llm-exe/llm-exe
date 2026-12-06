@@ -117,8 +117,8 @@ jobs:
           [[ ",$AUTHORS," == *",$author,"* ]] || reasons+=("$author is not in AUTOMERGE_AUTHORS")
           if field '.labels[].name' | grep -qx 'no-automerge'; then reasons+=("it has the no-automerge label"); fi
 
-          last_bot_review=$(gh api "repos/$REPO/pulls/$pr/reviews?per_page=100" --jq \
-            "[.[] | select(.user.login == \"$REVIEW_BOT\" and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\" or .state == \"DISMISSED\"))] | last | if . == null then \"none\" else \"\(.state) \(.commit_id)\" end")
+          last_bot_review=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews?per_page=100" | jq -rs --arg bot "$REVIEW_BOT" \
+            '[add // [] | .[] | select(.user.login == $bot and (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))] | last | if . == null then "none" else "\(.state) \(.commit_id)" end')
           [ "$last_bot_review" = "APPROVED $head" ] \
             || reasons+=("$REVIEW_BOT has not approved commit ${head:0:7} (latest: $last_bot_review)")
           decision=$(gh pr view "$pr" --repo "$REPO" --json reviewDecision --jq .reviewDecision)
@@ -147,8 +147,8 @@ jobs:
               --body "Auto-merged: $summary. Set the \`AUTOMERGE_MODE\` variable to \`off\` to stop this. $marker"
             echo "Merged PR #$pr."
           else
-            posted=$(gh api "repos/$REPO/issues/$pr/comments?per_page=100" \
-              --jq "[.[] | select(.body | contains(\"$marker\"))] | length")
+            posted=$(gh api --paginate "repos/$REPO/issues/$pr/comments?per_page=100" | jq -s --arg marker "$marker" \
+              '[add // [] | .[] | select(.body | contains($marker))] | length')
             if [ "$posted" = "0" ]; then
               gh pr comment "$pr" --repo "$REPO" \
                 --body "Auto-merge dry run: this would have merged ($summary). Set the \`AUTOMERGE_MODE\` variable to \`on\` to let it. $marker"

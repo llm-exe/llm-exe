@@ -71,12 +71,18 @@ const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 // which holds deploy credentials. This list is a best-effort tripwire for the
 // tricks we know, not a sanitizer: the review bot is still what judges docs
 // content. Every added line is checked, code blocks included, because a false
-// alarm only means a person merges it.
+// alarm only means a person merges it. Rules marked SPANS_LINES also run on a
+// file's added lines joined together, since HTML lets an attribute's = sit on
+// the next line. ({key=value} blocks can't span lines, and joining them would
+// flag ordinary code samples.)
+const SPANS_LINES = true;
 const ACTIVE_MARKDOWN = [
   [/\{\{/, "a {{ }} expression, which Vue runs even inside inline code"],
-  [/(?:^|[^\w$])<(?!https?:\/\/)[a-z!?/]/i, "raw HTML or a Vue component"],
-  [/(?:^|[^\w$.-])on[a-z]+\s*=/i, "an inline event handler"],
-  [/(?:^|\s)(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive"],
+  // A < right after a word is usually a generic (Promise<string>), unless an
+  // attribute follows the name, which no generic has.
+  [/(?:^|[^\w$])<(?!https?:\/\/)[a-z!?/]|<[a-z][\w-]*\s+[\w:@.#-]+\s*=/i, "raw HTML or a Vue component", SPANS_LINES],
+  [/(?:^|[^\w$.-])on[a-z]+\s*=/i, "an inline event handler", SPANS_LINES],
+  [/(?:^|\s)(?:v-[a-z][\w:.-]*|[:@#][a-z][\w:.-]*)\s*=/i, "a Vue directive", SPANS_LINES],
   [/\{[^{}]*=[^{}]*\}/, "a {key=value} attribute block"],
   [/(?<![\w`~])(?:java|vb|live)script\s*:/i, "a script URL"],
   [/\bdata:(?=\S)(?!image\/(?:png|jpe?g|gif|webp)[;,])/i, "a data: URL"],
@@ -247,8 +253,11 @@ export function classifyPullRequest(files, limits = LIMITS) {
             problems.add("changes front matter");
           }
         }
-        for (const [pattern, what] of ACTIVE_MARKDOWN) {
-          if (added.some((line) => pattern.test(line))) problems.add(`adds ${what}`);
+        const joined = added.join("\n");
+        for (const [pattern, what, spansLines] of ACTIVE_MARKDOWN) {
+          if ((spansLines && pattern.test(joined)) || added.some((line) => pattern.test(line))) {
+            problems.add(`adds ${what}`);
+          }
         }
       }
       for (const problem of problems) reasons.push(`${file.filename}: ${problem}`);

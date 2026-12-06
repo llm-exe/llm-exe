@@ -213,6 +213,21 @@ for (const [line, reason] of [
   });
 }
 
+for (const [lines, reason] of [
+  [['x<img src="x" onerror', '="alert(1)">'], /raw HTML/],
+  [['x<img src="x" @error', '="alert(1)">'], /raw HTML/],
+  [["x<div v-html", '="x">'], /raw HTML|Vue directive/],
+  [["text", "  onclick", '  ="alert(1)"'], /event handler/],
+  [["text", "  v-html", '  ="x"'], /Vue directive/],
+]) {
+  test(`split docs lines ${JSON.stringify(lines)} are blocked`, () => {
+    const patch = lines.map((line) => `+${line}`).join("\n");
+    const result = classifyPullRequest([file("docs/intro/index.md", patch)]);
+    assert.equal(result.eligible, false);
+    assert.match(result.reasons.join("\n"), reason);
+  });
+}
+
 for (const [line, reason] of [
   ['<a href="//evil.io/x">x</a>', /links to evil\.io/],
   ["[x](//evil.io/x)", /links to evil\.io/],
@@ -256,6 +271,9 @@ test("ordinary docs lines are not mistaken for active content", () => {
         "+| --- | --- |",
         "+---",
         "+if (a < b && onSuccess) run();",
+        "+for (let i = 0; i<n; i++) total += i;",
+        "+type Pair = Map<string, Array<number>>;",
+        "+function first<T extends object = {}>(items: T[]) {}",
         "+Escape a pipe as \\| in a table, and R&D & more.",
       ].join("\n"),
     ),
@@ -329,6 +347,13 @@ test("a Markdown file without its full text is blocked, a deleted one is not", (
     file("docs/old.md", "@@ -1,2 +0,0 @@\n----\n-title: Old", { status: "removed", content: undefined }),
   ]);
   assert.equal(deleted.eligible, true, deleted.reasons.join("\n"));
+});
+
+test("a code sample with an assignment inside braces is not an attribute block", () => {
+  const result = classifyPullRequest([
+    file("docs/executor/hooks.md", "+const run = () => {\n+  const total = 1;\n+};"),
+  ]);
+  assert.deepEqual(result.reasons, []);
 });
 
 test("plain-text files in docs/public only get the link check", () => {

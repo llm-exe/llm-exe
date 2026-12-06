@@ -80,6 +80,7 @@ for (const path of [
   "package-lock.json",
   "src/utils/mock.helpers.ts",
   "docs/public/logo.svg",
+  "docs/public/robots.txt",
   "scripts/agents/README.md",
 ]) {
   test(`${path} is never auto-merged`, () => {

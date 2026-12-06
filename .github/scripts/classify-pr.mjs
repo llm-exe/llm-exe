@@ -26,9 +26,10 @@ const TEST_FILE = /^src\/.+\.test\.ts$/;
 
 // docs/.vitepress/** is left out on purpose: it is code that runs at docs
 // build. So are CLAUDE.md, AGENTS.md and agent prompts, which steer the agents.
+// Of the static files in docs/public, only the llms text files qualify.
 const DOCS_FILES = [
   /^docs\/(?!\.vitepress\/).+\.md$/,
-  /^docs\/public\/[^/]+\.(?:txt|md)$/,
+  /^docs\/public\/llms[^/]*\.txt$/,
   /^readme\.md$/i,
 ];
 
@@ -236,7 +237,7 @@ export function classifyPullRequest(files, limits = LIMITS) {
           ...linkProblems(line.replace(MARKDOWN_ESCAPE, "$1")),
         ]),
       );
-      // docs/public/*.txt is served as plain text, so only its links matter.
+      // docs/public/llms*.txt is served as plain text, so only its links matter.
       if (file.filename.toLowerCase().endsWith(".md")) {
         // Deleting a page can't add anything to the site.
         if (file.status !== "removed") {

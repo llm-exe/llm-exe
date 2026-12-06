@@ -37,12 +37,12 @@ test("the root readme counts as docs in either case", () => {
   assert.equal(classifyPullRequest([file("examples/readme.md", "+x")]).scope, "code");
 });
 
-test("tests under examples/ count as tests", () => {
+test("tests under examples/ need a person because they run with live keys", () => {
   const result = classifyPullRequest([
     file("examples/helloWorldReasoning.test.ts", '+  it("runs", () => {});'),
   ]);
-  assert.equal(result.scope, "tests");
-  assert.equal(classifyPullRequest([file("examples/helloWorld.ts", "+x")]).scope, "code");
+  assert.equal(result.scope, "code");
+  assert.equal(result.eligible, false);
 });
 
 test("a docs and tests PR is eligible and gets both labels", () => {

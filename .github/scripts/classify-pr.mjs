@@ -18,7 +18,10 @@ export const LIMITS = { docsLines: 300, testsLines: 600, files: 30 };
 // and don't count toward the size caps.
 const IGNORED = [/^scripts\/agents\/logs\/[^/]+\/[^/]+\.md$/];
 
-const TEST_FILE = /^(?:src|examples)\/.+\.test\.ts$/;
+// Only src/ tests. examples/**/*.test.ts runs in publish-release.yml and
+// test-package.yml with live provider and AWS keys in the environment, so a
+// change there needs a person.
+const TEST_FILE = /^src\/.+\.test\.ts$/;
 
 // docs/.vitepress/** is left out on purpose: it is code that runs at docs
 // build. So are CLAUDE.md, AGENTS.md and agent prompts, which steer the agents.

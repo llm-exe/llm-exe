@@ -84,8 +84,13 @@ export const ALLOWED_LINK_HOSTS = [
   "127.0.0.1",
 ];
 
-// Focused or skipped tests would quietly stop other tests from running.
-const FOCUSED_OR_SKIPPED = /\b(?:it|test|describe)\.(?:only|skip)\b|\bx(?:it|test|describe)\s*\(/;
+// Focused or skipped tests quietly stop other tests from running: .only and
+// .skip anywhere in a chain (it.concurrent.only), Jest's f and x aliases (fit,
+// xdescribe.each), and bracket access (it["only"]). .todo adds a case that
+// never runs. This runs on a file's added lines joined, so a chain split
+// across lines is caught too.
+const FOCUSED_OR_SKIPPED =
+  /\b(?:it|test|describe)(?:\s*\.\s*\w+)*\s*(?:\.\s*(?:only|skip|todo)\b|\[)|\b[fx](?:it|test|describe)\b\s*[.(]/;
 const TEST_CASE = /^\s*(?:it|test)(?:\.(?:each|failing|concurrent))?\s*[(`]/;
 
 // Browsers accept a lot after http(s): backslashes, user@host, encoded
@@ -190,8 +195,8 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
 
     const added = changedLines(file.patch, "+");
     if (kind === "tests") {
-      if (added.some((line) => FOCUSED_OR_SKIPPED.test(line))) {
-        reasons.push(`${file.filename}: adds .only or .skip`);
+      if (FOCUSED_OR_SKIPPED.test(added.join("\n"))) {
+        reasons.push(`${file.filename}: adds a focused, skipped or todo test`);
       }
       addedTestCases += added.filter((line) => TEST_CASE.test(line)).length;
       removedTestCases += changedLines(file.patch, "-").filter((line) =>

@@ -167,16 +167,44 @@ for (const [name, log] of [
   });
 }
 
-test("adding .only or .skip blocks a tests PR", () => {
-  for (const line of [
-    '+  it.only("a", () => {});',
-    '+  describe.skip("b", () => {});',
-    '+  xit("c", () => {});',
-  ]) {
-    const result = classifyPullRequest([file("src/a.test.ts", line)]);
-    assert.equal(result.eligible, false, line);
-    assert.match(result.reasons.join("\n"), /\.only or \.skip/);
-  }
+for (const lines of [
+  ['  it.only("a", () => {});'],
+  ['  describe.skip("b", () => {});'],
+  ['  xit("c", () => {});'],
+  ['  fit("a", () => {});'],
+  ['fdescribe("b", () => {});'],
+  ['  it.concurrent.only("c", async () => {});'],
+  ['  test.concurrent.skip("d", async () => {});'],
+  ['  fit.each([1])("e", () => {});'],
+  ['  xit.each([1])("f", () => {});'],
+  ['  test.only.each([1])("g", () => {});'],
+  ['  it["only"]("h", () => {});'],
+  ['  it . only("i", () => {});'],
+  ["  it", '    .only("j", () => {});'],
+  ['  test.todo("k");'],
+]) {
+  test(`test line ${JSON.stringify(lines)} is blocked as focused, skipped or todo`, () => {
+    const result = classifyPullRequest([file("src/a.test.ts", lines.map((line) => `+${line}`).join("\n"))]);
+    assert.equal(result.eligible, false);
+    assert.match(result.reasons.join("\n"), /focused, skipped or todo/);
+  });
+}
+
+test("ordinary test lines are not mistaken for focused or skipped ones", () => {
+  const result = classifyPullRequest([
+    file(
+      "src/a.test.ts",
+      [
+        '+describe("fits the schema", () => {',
+        '+  it("skips empty input", () => {',
+        "+    expect(only(items)).toEqual(skipped);",
+        "+    const latest = results[0];",
+        "+  });",
+        "+});",
+      ].join("\n"),
+    ),
+  ]);
+  assert.deepEqual(result.reasons, []);
 });
 
 test("removing test cases blocks a tests PR, renaming one does not", () => {

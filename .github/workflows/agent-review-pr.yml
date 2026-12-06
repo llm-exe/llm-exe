@@ -35,10 +35,39 @@ permissions:
   id-token: write
 
 jobs:
+  # Pins the commit this run tests and reviews, before either starts. decide
+  # approves exactly this commit, so a push that lands mid-run leaves the
+  # approval on the old commit, where it can't count for the new one.
+  head:
+    if: github.base_ref == 'development' || (github.event_name == 'workflow_dispatch' && inputs.base_ref == 'development')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Read the PR head
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          sha="$EVENT_SHA"
+          if [ -z "$sha" ]; then
+            sha=$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json headRefOid --jq .headRefOid)
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not read the head commit of PR #$PR_NUMBER."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   # Runs in parallel with review. Result is consumed by the decide job.
   # Mirrors tests.yml exactly (matrix, cache action, npm install, npm run typecheck, npm run test).
   # Coverage upload is intentionally omitted — that is tests.yml's responsibility on main PRs.
   tests:
+    needs: head
     if: github.base_ref == 'development' || (github.event_name == 'workflow_dispatch' && inputs.base_ref == 'development')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -50,11 +79,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Tests the pinned commit, not whatever the branch points at by now.
       - name: Checkout PR (workflow_dispatch)
         if: github.event_name == 'workflow_dispatch'
-        run: gh pr checkout ${{ inputs.pr_number }}
+        run: |
+          git fetch --no-tags --depth 1 origin "$HEAD_SHA"
+          git checkout --detach "$HEAD_SHA"
         env:
-          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.head.outputs.sha }}
 
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v6
@@ -88,6 +120,7 @@ jobs:
   # Skip it instead: a maintainer reviews fork PRs directly. Do not loosen this to
   # pull_request_target, which would hand secrets to a job reviewing untrusted code.
   review:
+    needs: head
     if: (github.base_ref == 'development' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.base_ref == 'development')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -186,7 +219,7 @@ jobs:
   # Same fork guard as review: decide mints both App tokens, so on a fork PR it
   # fails on every push (not just opened) without it.
   decide:
-    needs: [tests, review]
+    needs: [head, tests, review]
     if: always() && ((github.base_ref == 'development' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.base_ref == 'development'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -213,18 +246,22 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           HEAD_REF: ${{ github.event.pull_request.head.ref || inputs.head_ref }}
           REPOSITORY: ${{ github.repository }}
+          REVIEWED_SHA: ${{ needs.head.outputs.sha }}
         run: |
           verdict="${{ needs.review.outputs.verdict }}"
           tests_result="${{ needs.tests.result }}"
 
           echo "Review verdict : $verdict"
           echo "Tests result   : $tests_result"
+          echo "Commit         : $REVIEWED_SHA"
 
-          if [ "$verdict" = "approve" ] && [ "$tests_result" = "success" ]; then
-            gh pr review "$PR_NUMBER" \
-              --approve \
-              --body "Approved by reviewer agent (tests passing)." \
-              --repo "$REPOSITORY"
+          if [ "$verdict" = "approve" ] && [ "$tests_result" = "success" ] && [ -n "$REVIEWED_SHA" ]; then
+            # Without commit_id GitHub records the approval on whatever the head
+            # is right now, which can be a commit nobody reviewed.
+            gh api -X POST "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" \
+              -f event=APPROVE \
+              -f commit_id="$REVIEWED_SHA" \
+              -f body="Approved by reviewer agent (tests passing)." >/dev/null
 
             # Only promote draft -> ready for agent-opened PRs (branch prefix agent/).
             # Human PRs stay in whatever draft state the author left them in.

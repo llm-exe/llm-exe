@@ -372,6 +372,21 @@ test("a change below front matter is fine, even when the hunk shows front matter
   assert.deepEqual(result.reasons, []);
 });
 
+test("removing a page's whole front matter needs a person", () => {
+  const result = classifyPullRequest([
+    file("docs/index.md", "@@ -1,3 +0,0 @@\n----\n-layout: home\n----", { content: "# Body\n" }),
+  ]);
+  assert.equal(result.eligible, false);
+  assert.match(result.reasons.join("\n"), /changes front matter/);
+});
+
+test("removing a horizontal rule from a page body is fine", () => {
+  const result = classifyPullRequest([
+    file("docs/a.md", "@@ -5,2 +5,1 @@\n----\n more", { content: "# A\n\ntext\n\nmore\n" }),
+  ]);
+  assert.deepEqual(result.reasons, []);
+});
+
 test("adding front matter to a page needs a person", () => {
   const result = classifyPullRequest([
     file("docs/new.md", "@@ -0,0 +1,3 @@\n+---\n+title: New\n+---", {

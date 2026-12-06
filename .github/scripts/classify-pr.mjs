@@ -119,24 +119,32 @@ const ACTIVE_MARKDOWN = [
 // person. Finding it takes the whole new file, which the workflow passes in as
 // `content`.
 function frontMatterLastLine(content) {
-  const lines = content.replace(/^﻿/, "").split("\n");
+  const lines = content.replace(/^\uFEFF/, "").split("\n");
   if (!lines[0].startsWith("---")) return 0;
   const closing = lines.findIndex((line, index) => index > 0 && line.startsWith("---"));
   return closing === -1 ? lines.length : closing + 1;
 }
 
-// Whether an added or removed line sits on or before `lastLine` of the new file.
-function changesLinesUpTo(patch, lastLine) {
-  if (lastLine < 1) return false;
+// Whether the patch adds or removes a line inside the new file's front matter
+// (lines 1 to lastLine), or removes the --- that opened the old file's front
+// matter, which the new file alone can't show.
+function changesFrontMatter(patch, lastLine) {
+  let oldLine = 0;
   let newLine = 0;
   for (const line of patch.split("\n")) {
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (hunk) {
-      newLine = Number(hunk[1]);
-    } else if (line.startsWith("+") || line.startsWith("-")) {
-      if (newLine <= lastLine) return true;
-      if (line.startsWith("+")) newLine += 1;
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+    } else if (line.startsWith("-")) {
+      if (lastLine > 0 && newLine <= lastLine) return true;
+      if (oldLine === 1 && line.startsWith("----")) return true;
+      oldLine += 1;
+    } else if (line.startsWith("+")) {
+      if (lastLine > 0 && newLine <= lastLine) return true;
+      newLine += 1;
     } else if (line.startsWith(" ")) {
+      oldLine += 1;
       newLine += 1;
     }
   }
@@ -287,7 +295,7 @@ export function classifyPullRequest(files, limits = LIMITS, now = new Date()) {
         if (file.status !== "removed") {
           if (typeof file.content !== "string") {
             problems.add("came without its full text, so its front matter can't be checked");
-          } else if (changesLinesUpTo(file.patch, frontMatterLastLine(file.content))) {
+          } else if (changesFrontMatter(file.patch, frontMatterLastLine(file.content))) {
             problems.add("changes front matter");
           }
         }

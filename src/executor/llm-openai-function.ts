@@ -24,7 +24,7 @@ import {
 export class LlmExecutorWithFunctions<
   Llm extends BaseLlm,
   Prompt extends BasePrompt<Record<string, any>>,
-  Parser extends BaseParser,
+  Parser extends BaseParser = StringParser,
   State extends BaseState = BaseState,
 > extends LlmExecutor<Llm, Prompt, LlmFunctionParser<Parser>, State> {
   constructor(

@@ -9,7 +9,7 @@ import {
   ExecutionContext,
   LlmExecutorHooks,
 } from "@/types";
-import { BaseParser } from "@/parser";
+import { BaseParser, StringParser } from "@/parser";
 import { BasePrompt } from "@/prompt";
 import { BaseState } from "@/state";
 import { LlmFunctionParser } from "@/parser/parsers/LlmNativeFunctionParser";
@@ -43,8 +43,8 @@ export function createCoreExecutor<I extends PlainObject, O>(
 export function createLlmExecutor<
   Llm extends BaseLlm<any>,
   Prompt extends BasePrompt<any>,
-  Parser extends BaseParser,
-  State extends BaseState,
+  Parser extends BaseParser = StringParser,
+  State extends BaseState = BaseState,
 >(
   llmConfiguration: ExecutorWithLlmOptions<Llm, Prompt, Parser, State>,
   options?: CoreExecutorExecuteOptions<
@@ -61,8 +61,8 @@ export function createLlmExecutor<
 export function createLlmFunctionExecutor<
   Llm extends BaseLlm,
   Prompt extends BasePrompt<Record<string, any>>,
-  Parser extends BaseParser,
-  State extends BaseState,
+  Parser extends BaseParser = StringParser,
+  State extends BaseState = BaseState,
 >(
   llmConfiguration: ExecutorWithLlmOptions<Llm, Prompt, Parser, State>,
   options?: CoreExecutorExecuteOptions<

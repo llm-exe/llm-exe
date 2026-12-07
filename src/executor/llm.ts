@@ -25,8 +25,8 @@ import { attachResponseContext } from "./_responseContext";
 export class LlmExecutor<
   Llm extends BaseLlm<any>,
   Prompt extends BasePrompt<Record<string, any>>,
-  Parser extends BaseParser<any, any>,
-  State extends BaseState,
+  Parser extends BaseParser<any, any> = StringParser,
+  State extends BaseState = BaseState,
 > extends BaseExecutor<
   PromptInput<Prompt>,
   ParserOutput<Parser>,

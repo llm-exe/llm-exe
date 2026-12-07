@@ -1,7 +1,7 @@
 import { useLlm } from "@/llm";
 import { createChatPrompt } from "@/prompt";
 import { createParser, createCustomParser } from "@/parser";
-import { createLlmExecutor } from "@/executor";
+import { createLlmExecutor, createLlmFunctionExecutor } from "@/executor";
 import { BaseLlCall, ExecutorHookFunction } from "@/types";
 
 /**
@@ -103,6 +103,42 @@ describe("end-to-end type inference", () => {
     assertType<Equal<Equal<S, N>, false>>();
 
     expect(typeof (await asString.execute({}))).toBe("string");
+  });
+
+  it("infers string when no parser is passed (#1025)", async () => {
+    const executor = createLlmExecutor({
+      llm,
+      prompt: createChatPrompt<{ input: string }>("Echo {{input}}"),
+    });
+
+    const result = await executor.execute({ input: "a" });
+
+    assertType<IsNotAny<typeof result>>();
+    assertType<Equal<typeof result, string>>();
+
+    // @ts-expect-error - default parser output is string, not an object
+    const _bad: { nope: 1 } = await executor.execute({ input: "a" });
+
+    executor.on("onSuccess", (exec) => {
+      assertType<IsNotAny<typeof exec.output>>();
+      assertType<Equal<typeof exec.output, string>>();
+    });
+
+    expect(typeof result).toBe("string");
+    expect(typeof _bad).toBe("string");
+  });
+
+  it("does not infer any for createLlmFunctionExecutor without a parser (#1025)", () => {
+    const executor = createLlmFunctionExecutor({
+      llm,
+      prompt: createChatPrompt<{ input: string }>("Echo {{input}}"),
+    });
+
+    type Result = Awaited<ReturnType<typeof executor.execute>>;
+
+    assertType<IsNotAny<Result>>();
+
+    expect(typeof executor.execute).toBe("function");
   });
 
   it("type-checks prompt input against the prompt generic", async () => {
@@ -305,7 +341,7 @@ describe("per-event hook metadata", () => {
     });
 
     await expect(executor.execute({ text: "hello" })).rejects.toThrow(
-      "parse failed"
+      "parse failed",
     );
     expect(messages).toEqual(["parse failed"]);
   });
@@ -342,7 +378,7 @@ describe("per-event hook metadata", () => {
             },
           ],
         },
-      }
+      },
     );
 
     expect(executor.hooks.onSuccess).toHaveLength(1);

@@ -755,4 +755,29 @@ describe("llm-exe:executor/BaseExecutor", () => {
     });
   });
 
+  describe("execution metadata end timestamp (issue #1024)", () => {
+    it("sets end before onSuccess fires and onComplete sees the same value", async () => {
+      const seen: Record<string, any> = {};
+      const executor = new MockExecutor("mock", "mock", {
+        onSuccess: (m: any) => { seen.success = { start: m.start, end: m.end }; },
+        onComplete: (m: any) => { seen.complete = { start: m.start, end: m.end }; },
+      });
+      await executor.execute({});
+      expect(typeof seen.success.end).toBe("number");
+      expect(seen.success.end).toBeGreaterThanOrEqual(seen.success.start);
+      expect(seen.complete.end).toEqual(seen.success.end);
+    });
+
+    it("sets end before onError fires and onComplete sees the same value", async () => {
+      const seen: Record<string, any> = {};
+      const executor = new MockExecutorThatThrows("mock", "mock", {
+        onError: (m: any) => { seen.error = { start: m.start, end: m.end }; },
+        onComplete: (m: any) => { seen.complete = { start: m.start, end: m.end }; },
+      });
+      await expect(executor.execute({})).rejects.toThrow("Something happened");
+      expect(typeof seen.error.end).toBe("number");
+      expect(seen.error.end).toBeGreaterThanOrEqual(seen.error.start);
+      expect(seen.complete.end).toEqual(seen.error.end);
+    });
+  });
 });

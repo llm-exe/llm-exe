@@ -2,7 +2,7 @@ import { useLlm } from "@/llm";
 import { createChatPrompt } from "@/prompt";
 import { createParser, createCustomParser } from "@/parser";
 import { createLlmExecutor } from "@/executor";
-import { BaseLlCall, ExecutorHookFunction } from "@/types";
+import { BaseLlCall, BaseLlmCall, ExecutorHookFunction } from "@/types";
 
 /**
  * Compile-time guarantees for the chain CLAUDE.md calls non-negotiable:
@@ -181,7 +181,7 @@ describe("hook registration type inference", () => {
     assertType<IsNotAny<Metadata>>();
     assertType<Equal<Metadata["input"], { text: string }>>();
     assertType<Equal<NonNullable<Metadata["output"]>, string[]>>();
-    assertType<Equal<NonNullable<Metadata["handlerOutput"]>, BaseLlCall>>();
+    assertType<Equal<NonNullable<Metadata["handlerOutput"]>, BaseLlmCall>>();
     assertType<IsNotAny<NonNullable<Metadata["handlerInput"]>>>();
 
     // The payoff from `handlerOutput` being pinned: usage is reachable with
@@ -195,6 +195,12 @@ describe("hook registration type inference", () => {
     assertType<Equal<Parameters<OnHook>[1]["name"], string>>();
 
     expect(typeof executor.on).toBe("function");
+  });
+
+  it("keeps the deprecated BaseLlCall alias equal to BaseLlmCall", () => {
+    assertType<Equal<BaseLlCall, BaseLlmCall>>();
+    assertType<IsNotAny<BaseLlCall>>();
+    expect(true).toBe(true);
   });
 
   it("uses one signature across .on(), .once() and .off()", () => {

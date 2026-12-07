@@ -1,6 +1,6 @@
 import {
   BaseLlm,
-  BaseLlCall,
+  BaseLlmCall,
   PlainObject,
   PromptInput,
   ParserOutput,
@@ -50,7 +50,7 @@ export function createLlmExecutor<
   options?: CoreExecutorExecuteOptions<
     PromptInput<Prompt>,
     ParserOutput<Parser>,
-    BaseLlCall,
+    BaseLlmCall,
     ReturnType<Prompt["format"]>,
     LlmExecutorHooks
   >
@@ -68,7 +68,7 @@ export function createLlmFunctionExecutor<
   options?: CoreExecutorExecuteOptions<
     PromptInput<Prompt>,
     ParserOutput<LlmFunctionParser<Parser>>,
-    BaseLlCall,
+    BaseLlmCall,
     ReturnType<Prompt["format"]>,
     LlmExecutorHooks
   >

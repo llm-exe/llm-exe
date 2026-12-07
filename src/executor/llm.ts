@@ -8,7 +8,7 @@ import {
   ExecutionContext,
   LlmExecutorHooks,
   LlmExecutorExecuteOptions,
-  BaseLlCall,
+  BaseLlmCall,
   OutputResult,
 } from "@/types";
 import { BaseParser, JsonParser, StringParser } from "@/parser";
@@ -31,7 +31,7 @@ export class LlmExecutor<
   PromptInput<Prompt>,
   ParserOutput<Parser>,
   LlmExecutorHooks,
-  BaseLlCall,
+  BaseLlmCall,
   ReturnType<Prompt["format"]>
 > {
   public llm;
@@ -44,7 +44,7 @@ export class LlmExecutor<
     options?: CoreExecutorExecuteOptions<
       PromptInput<Prompt>,
       ParserOutput<Parser>,
-      BaseLlCall,
+      BaseLlmCall,
       ReturnType<Prompt["format"]>,
       LlmExecutorHooks
     >
@@ -129,7 +129,7 @@ export class LlmExecutor<
   }
 
   getHandlerOutput(
-    out: BaseLlCall,
+    out: BaseLlmCall,
     _metadata: ExecutorExecutionMetadata<
       PromptInput<Prompt>,
       ParserOutput<Parser>

@@ -512,8 +512,7 @@ describe("OutputOpenAIChat", () => {
       expect(out.options).toEqual([[]]);
     });
 
-    // Bug: formatResult reads call.id / call.function.name without a null guard.
-    it.failing("skips a null entry in tool_calls and keeps valid calls", () => {
+    it("skips a null entry in tool_calls and keeps valid calls", () => {
       const out = OutputOpenAIChat({
         ...base,
         choices: [
@@ -534,8 +533,7 @@ describe("OutputOpenAIChat", () => {
       ]);
     });
 
-    // Bug: a tool call with no `function` key throws on call.function.name.
-    it.failing("does not throw on a tool call missing its function payload", () => {
+    it("does not throw on a tool call missing its function payload", () => {
       expect(() =>
         OutputOpenAIChat({
           ...base,

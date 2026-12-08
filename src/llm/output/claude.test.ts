@@ -339,8 +339,7 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
       usage: { input_tokens: 1, output_tokens: 1 },
     };
 
-    // Bug: formatResult reads result.type on each entry without a null guard.
-    it.failing("skips a null entry in content and keeps valid blocks", () => {
+    it("skips a null entry in content and keeps valid blocks", () => {
       const out = OutputAnthropicClaude3Chat({
         ...base,
         content: [null, { type: "text", text: "ok" }],

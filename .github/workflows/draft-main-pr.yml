@@ -48,13 +48,20 @@ jobs:
         id: package_version
         run: |
           package_version=$(jq -r '.version' < package.json)
+          # The version comes from merged code and goes to GITHUB_ENV for later
+          # steps, so accept only a plain semver string (no newlines, no shell).
+          if ! [[ "$package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Error: the version in package.json is not a semver string."
+            exit 1
+          fi
           echo "Version in package.json: $package_version"
           echo "PACKAGE_VERSION=$package_version" >> $GITHUB_ENV
 
       - name: Check version comparison
         run: |
-          LATEST_VERSION=${{ env.LATEST_VERSION }}
-          PACKAGE_VERSION=${{ env.PACKAGE_VERSION }}
+          # LATEST_VERSION and PACKAGE_VERSION come from GITHUB_ENV. Read them as
+          # shell variables, not as env expressions, which paste their text into
+          # the script before bash runs it.
 
           # Detect pre-release suffix (e.g. 3.0.0-beta.0). When present, never auto-bump —
           # the maintainer drives beta.0 → beta.1 → ... → final manually.
@@ -72,8 +79,8 @@ jobs:
             echo "$1" | awk -F. '{ printf("%d%03d%03d", $1,$2,$3); }'
           }
 
-          LATEST_VERSION_NUM=$(convert_version $LATEST_VERSION)
-          PACKAGE_VERSION_NUM=$(convert_version $PACKAGE_VERSION)
+          LATEST_VERSION_NUM=$(convert_version "$LATEST_VERSION")
+          PACKAGE_VERSION_NUM=$(convert_version "$PACKAGE_VERSION")
 
           if [ "$PACKAGE_VERSION_NUM" -le "$LATEST_VERSION_NUM" ]; then
             echo "Version in package.json ($PACKAGE_VERSION) is not greater than the latest release tag ($LATEST_VERSION)."
@@ -87,13 +94,13 @@ jobs:
 
       - name: Determine next semantic version for release
         run: |
-          LATEST_TAG=${{ env.CURRENT_VERSION }}
+          LATEST_TAG=$CURRENT_VERSION
           if [ -z "$LATEST_TAG" ]; then
-              LATEST_TAG="v${{ env.PACKAGE_VERSION }}"
+              LATEST_TAG="v$PACKAGE_VERSION"
           fi
 
           # For pre-releases, preserve the full version including the -suffix
-          if [ "${{ env.IS_PRERELEASE }}" = "true" ]; then
+          if [ "$IS_PRERELEASE" = "true" ]; then
             NEW_VERSION="v${LATEST_TAG}"
             echo "NEW_VERSION=${NEW_VERSION}" >> $GITHUB_ENV
             exit 0
@@ -108,7 +115,7 @@ jobs:
           exit 1
           fi
           # if env.BUMP_VERSION == 'false', dont increase patch by 1 else do
-          if [ "${{ env.BUMP_VERSION }}" == 'false' ]; then
+          if [ "$BUMP_VERSION" == 'false' ]; then
             PATCH=$PATCH
           else
             PATCH=$((PATCH + 1))

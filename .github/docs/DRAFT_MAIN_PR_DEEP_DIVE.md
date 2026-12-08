@@ -285,6 +285,8 @@ Why `%03d` zero-padding works: `1.9.0` becomes `1009000`, `1.10.0` becomes `1010
 
 Limits: any segment at or above 1000 overflows into the next field and breaks ordering. For `llm-exe` this is fine. The awk compare is only used for stable releases; pre-releases short-circuit before it ever runs.
 
+Input checks: `package.json` comes from merged code, so the version must match `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` before it is written to `GITHUB_ENV`, or the job stops. Later steps read `LATEST_VERSION`, `PACKAGE_VERSION`, `CURRENT_VERSION`, `IS_PRERELEASE` and `BUMP_VERSION` as shell variables, never as env expressions, which would paste the text into the script before bash runs it.
+
 Source: lines 54-117 (including pre-release short-circuit at lines 60-67 and 96-100).
 
 [Back to top](#navigate)

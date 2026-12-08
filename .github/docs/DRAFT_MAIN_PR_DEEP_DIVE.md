@@ -649,7 +649,7 @@ flowchart LR
     K1["File"]:::k --- V1[".github/workflows/draft-main-pr.yml"]:::v
     K2["Triggers"]:::k --- V2["push to development + release published"]:::v
     K3["Concurrency"]:::k --- V3["group release-draft-pr, cancel-in-progress false: one run at a time"]:::v
-    K4["Permissions"]:::k --- V4["contents/PR: write, id-token: write"]:::v
+    K4["Permissions"]:::k --- V4["contents/PR: write (no id-token: the job uses no OIDC)"]:::v
     K5["Runner"]:::k --- V5["ubuntu-latest"]:::v
     K6["Jobs"]:::k --- V6["one job, ~12 sequential steps"]:::v
     K7["Identity"]:::k --- V7["llm-exe-bot[bot] via App token"]:::v

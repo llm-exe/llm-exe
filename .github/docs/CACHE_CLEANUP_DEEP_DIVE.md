@@ -181,7 +181,7 @@ flowchart TB
     classDef perm fill:#7c2d12,color:#fff,stroke:#000
 
     start([Workflow event])
-    start --> P1["permissions block\nid-token: write\ncontents: write\nactions: write"]:::perm
+    start --> P1["permissions block\ncontents: write\nactions: write"]:::perm
     P1 --> J1
 
     subgraph J1["Job: cleanup (ubuntu-latest)"]
@@ -530,7 +530,7 @@ flowchart LR
     K1["File"]:::k --- V1[".github/workflows/cache-cleanup.yml"]:::v
     K2["Triggers"]:::k --- V2["pull_request closed (same-repo PRs only), release published, workflow_dispatch"]:::v
     K3["Inputs"]:::k --- V3["branch (string, optional, dispatch only)"]:::v
-    K4["Permissions"]:::k --- V4["id-token: write, contents: write, actions: write"]:::v
+    K4["Permissions"]:::k --- V4["contents: write, actions: write"]:::v
     K5["Jobs"]:::k --- V5["1 (cleanup)"]:::v
     K6["Runner"]:::k --- V6["ubuntu-latest"]:::v
     K7["Identity"]:::k --- V7["llm-exe-bot[bot] via App token"]:::v

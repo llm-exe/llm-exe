@@ -41,7 +41,7 @@ flowchart LR
     end
 
     subgraph G["Concurrency"]
-        sk["group: release-draft-pr\none run at a time, next one queued"]:::gate
+        sk["group: release-draft-pr\none run at a time,\nnewest pending run waits"]:::gate
     end
 
     subgraph J["draft-main-pr.yml (single job)"]
@@ -132,6 +132,8 @@ Source: [.github/workflows/draft-main-pr.yml](../workflows/draft-main-pr.yml) th
 Why `push` and not `pull_request closed`: GitHub runs a fork PR's `pull_request` events without the repo's secrets and variables, so every fork merge failed at the bot token step and the draft PR missed that merge. A push to `development` runs in this repo's context for every merge, carries no PR input, and also covers direct pushes. Unmerged closes no longer start a run.
 
 Why no skip gate for the bump merge: this workflow opens a PR from `bump-version-branch` to `development` and admin-merges it, which is a push to `development`. That push queues one more run. The concurrency group holds it until the first run ends, and by then `package.json` is ahead of the latest tag, so it sets `BUMP_VERSION=false` and only refreshes the draft PR. It cannot loop.
+
+Cancelled runs after a burst of merges are expected: a concurrency group holds at most one pending run, so when another push arrives while one is pending, GitHub cancels the older pending run. The newest run reads the newest state of `development`, so nothing is lost.
 
 [Back to top](#navigate)
 

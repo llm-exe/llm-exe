@@ -21,6 +21,11 @@ permissions:
 
 jobs:
   cleanup:
+    # A fork PR's pull_request events run without the repo's secrets and with a
+    # read-only token, so this job can neither mint the bot token nor delete a
+    # cache there. Fork runs only write caches under refs/pull/N/merge, and only
+    # when they miss development's cache; GitHub evicts those after 7 days unused.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Generate bot token
@@ -38,38 +43,46 @@ jobs:
 
       - name: Resolve refs to clean
         id: refs
+        # Event fields reach the script as environment variables. Pasting them in
+        # with expressions would run a branch name such as a$(cmd) as shell code.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          RELEASE_TARGET: ${{ github.event.release.target_commitish }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_BRANCH: ${{ github.event.inputs.branch }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           PR_REF=""
           BRANCH_REF=""
           TAG_REF=""
 
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            PR_REF="refs/pull/${{ github.event.pull_request.number }}/merge"
-            BRANCH_REF="${{ github.event.pull_request.head.ref }}"
-            echo "Trigger: pull_request closed - PR #${{ github.event.pull_request.number }}, branch: $BRANCH_REF"
-          elif [ "${{ github.event_name }}" = "release" ]; then
-            BRANCH_REF="${{ github.event.release.target_commitish }}"
-            TAG_REF="refs/tags/${{ github.event.release.tag_name }}"
-            echo "Trigger: release published - tag: ${{ github.event.release.tag_name }}, target branch: $BRANCH_REF"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            INPUT_BRANCH="${{ github.event.inputs.branch }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR_REF="refs/pull/$PR_NUMBER/merge"
+            BRANCH_REF="$PR_HEAD_REF"
+            echo "Trigger: pull_request closed, PR #$PR_NUMBER, branch: $BRANCH_REF"
+          elif [ "$EVENT_NAME" = "release" ]; then
+            BRANCH_REF="$RELEASE_TARGET"
+            TAG_REF="refs/tags/$RELEASE_TAG"
+            echo "Trigger: release published, tag: $RELEASE_TAG, target branch: $BRANCH_REF"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ -n "$INPUT_BRANCH" ]; then
               BRANCH_REF="$INPUT_BRANCH"
             else
-              BRANCH_REF="${{ github.ref_name }}"
+              BRANCH_REF="$REF_NAME"
             fi
-            echo "Trigger: manual dispatch - branch: $BRANCH_REF"
+            echo "Trigger: manual dispatch, branch: $BRANCH_REF"
           fi
 
-          echo "pr_ref=$PR_REF" >> $GITHUB_OUTPUT
-          echo "branch_ref=$BRANCH_REF" >> $GITHUB_OUTPUT
-          echo "tag_ref=$TAG_REF" >> $GITHUB_OUTPUT
+          {
+            echo "pr_ref=$PR_REF"
+            echo "branch_ref=$BRANCH_REF"
+            echo "tag_ref=$TAG_REF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Cleanup Caches
         run: |
-          PR_REF="${{ steps.refs.outputs.pr_ref }}"
-          BRANCH_REF="${{ steps.refs.outputs.branch_ref }}"
-          TAG_REF="${{ steps.refs.outputs.tag_ref }}"
           ALL_CACHE_OUTPUT=""
 
           echo "Starting cache cleanup at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
@@ -139,6 +152,9 @@ jobs:
 
           echo "Cache cleanup finished at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
         env:
+          PR_REF: ${{ steps.refs.outputs.pr_ref }}
+          BRANCH_REF: ${{ steps.refs.outputs.branch_ref }}
+          TAG_REF: ${{ steps.refs.outputs.tag_ref }}
           REPO: ${{ github.repository }}
           GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
           GH_TOKEN: ${{ steps.bot-token.outputs.token }}

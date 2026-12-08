@@ -37,7 +37,7 @@ flowchart LR
     classDef skip fill:#7c2d12,color:#fff,stroke:#000
 
     subgraph T["Triggers"]
-        t1["pull_request closed\n(merged or abandoned)"]:::trig
+        t1["pull_request closed\n(merged or abandoned,\nsame-repo PRs only)"]:::trig
         t2["release published\n(any tag)"]:::trig
         t3["workflow_dispatch\ninputs.branch optional"]:::trig
     end
@@ -102,7 +102,9 @@ flowchart TB
     start --> ev{github.event_name?}
 
     ev -->|pull_request| P1[types: closed]:::pr
-    P1 --> P2["PR_REF = refs/pull/&lt;N&gt;/merge\nBRANCH_REF = head.ref\nTAG_REF = (empty)"]:::pr
+    P1 --> PF{head repo == this repo?}:::pr
+    PF -->|no, fork PR| PS(["job skipped: no secrets,\nread-only token"]):::out
+    PF -->|yes| P2["PR_REF = refs/pull/&lt;N&gt;/merge\nBRANCH_REF = head.ref\nTAG_REF = (empty)"]:::pr
     P2 --> P3["cleans: PR merge ref caches\nand the source branch caches\n(unless branch is development)"]:::out
 
     ev -->|release| R1[types: published]:::rel
@@ -114,7 +116,9 @@ flowchart TB
     M2 --> M3["cleans: that single branch's caches\n(unless branch is development)"]:::out
 ```
 
-Source: [.github/workflows/cache-cleanup.yml](../workflows/cache-cleanup.yml) lines 3-15 (triggers) and lines 39-66 (ref resolution).
+Source: [.github/workflows/cache-cleanup.yml](../workflows/cache-cleanup.yml) the `on:` block (triggers), the job `if:` (fork skip) and the `Resolve refs to clean` step.
+
+Why fork PRs are skipped: GitHub runs a fork PR's `pull_request` events without the repo's secrets and variables and with a read-only `GITHUB_TOKEN`, so the job can neither mint the bot token nor delete a cache, and it used to fail on every fork merge. A fork's runs only write caches under `refs/pull/N/merge`, and only when they miss development's cache (a lockfile change). GitHub evicts those after 7 days unused. `pull_request_target` could clean them, but it would hand a write token to an event any outside account can start, which isn't worth a few short-lived caches.
 
 [Back to top](#navigate)
 
@@ -157,6 +161,8 @@ flowchart LR
     C5 --> E4
     I1 -.empty.-> E4
 ```
+
+Every event field reaches the script as an environment variable (`EVENT_NAME`, `PR_NUMBER`, `PR_HEAD_REF`, `RELEASE_TARGET`, `RELEASE_TAG`, `INPUT_BRANCH`, `REF_NAME`), and the cleanup step gets the resolved refs the same way. Git allows `$(`, `)` and `;` in branch names, so pasting a branch into the script with an expression would run it as shell code.
 
 The one knob is escape-hatch only: a maintainer can dispatch the workflow and target any branch by name, which is useful for cleaning up after an abandoned feature branch that never went through a PR close.
 
@@ -255,7 +261,7 @@ sequenceDiagram
     CLR-->>J: log "Deleted: X, Failed: Y"
 ```
 
-Source: [.github/workflows/cache-cleanup.yml](../workflows/cache-cleanup.yml) lines 22-144.
+Source: [.github/workflows/cache-cleanup.yml](../workflows/cache-cleanup.yml) (the `cleanup` job).
 
 [Back to top](#navigate)
 
@@ -499,9 +505,9 @@ flowchart TB
     F7 --> F7E["every delete returns 403\nFAILED equals TOTAL"]:::effect
     F7E --> F7X["restore permissions block at top of file"]:::fix
 
-    F8["github.event.pull_request.head.ref empty\n(weird fork edge case)"]:::fail
-    F8 --> F8E["BRANCH_REF empty, branch list step skipped\nonly PR_REF caches cleaned"]:::effect
-    F8E --> F8X["acceptable, PR merge ref is the bulk anyway"]:::fix
+    F8["PR from a fork\n(no secrets, read-only token)"]:::fail
+    F8 --> F8E["job skipped by the fork if:\nrefs/pull/N/merge caches left in place"]:::effect
+    F8E --> F8X["acceptable: GitHub evicts them after 7 days unused"]:::fix
 
     F9["release.target_commitish is a commit SHA\nnot a branch name"]:::fail
     F9 --> F9E["gh actions-cache list -B &lt;sha&gt;\nlikely returns zero keys"]:::effect
@@ -522,7 +528,7 @@ flowchart LR
     classDef v fill:#374151,color:#fff,stroke:#000
 
     K1["File"]:::k --- V1[".github/workflows/cache-cleanup.yml"]:::v
-    K2["Triggers"]:::k --- V2["pull_request closed, release published, workflow_dispatch"]:::v
+    K2["Triggers"]:::k --- V2["pull_request closed (same-repo PRs only), release published, workflow_dispatch"]:::v
     K3["Inputs"]:::k --- V3["branch (string, optional, dispatch only)"]:::v
     K4["Permissions"]:::k --- V4["id-token: write, contents: write, actions: write"]:::v
     K5["Jobs"]:::k --- V5["1 (cleanup)"]:::v

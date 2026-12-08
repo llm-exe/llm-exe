@@ -1,6 +1,6 @@
 import {
   BaseLlm,
-  BaseLlCall,
+  BaseLlmCall,
   PromptInput,
   ParserOutput,
   CoreExecutorExecuteOptions,
@@ -32,7 +32,7 @@ export class LlmExecutorWithFunctions<
     options?: CoreExecutorExecuteOptions<
       PromptInput<Prompt>,
       ParserOutput<LlmFunctionParser<Parser>>,
-      BaseLlCall,
+      BaseLlmCall,
       ReturnType<Prompt["format"]>,
       LlmExecutorHooks
     >
@@ -69,7 +69,7 @@ export class LlmExecutorOpenAiFunctions<
     options?: CoreExecutorExecuteOptions<
       PromptInput<Prompt>,
       ParserOutput<LlmNativeFunctionParser<Parser>>,
-      BaseLlCall,
+      BaseLlmCall,
       ReturnType<Prompt["format"]>,
       LlmExecutorHooks
     >

@@ -242,3 +242,82 @@ describe("llm-exe:output/OutputDeepSeekChat", () => {
     expect(out.getResultText(2)).toBe("C");
   });
 });
+
+describe("OutputDeepSeekChat null entries inside choices and tool_calls (#1017)", () => {
+  const base = { id: "c1", model: "m", created: 1, usage: {} };
+
+  it("treats tool_calls: null as no tool calls", () => {
+    const out = OutputDeepSeekChat({
+      ...base,
+      choices: [
+        { finish_reason: "stop", message: { content: "hi", tool_calls: null } },
+      ],
+    } as any);
+    expect(out.content).toEqual([{ type: "text", text: "hi" }]);
+  });
+
+  it("returns empty content when the first choice is null", () => {
+    const out = OutputDeepSeekChat({ ...base, choices: [null] } as any);
+    expect(out.content).toEqual([]);
+    expect(out.stopReason).toBeUndefined();
+  });
+
+  it("returns empty content and options when choices is missing", () => {
+    const out = OutputDeepSeekChat({ ...base } as any);
+    expect(out.content).toEqual([]);
+    expect(out.options).toEqual([]);
+  });
+
+  it("keeps a null alternate choice as an empty option", () => {
+    const out = OutputDeepSeekChat({
+      ...base,
+      choices: [{ finish_reason: "stop", message: { content: "A" } }, null],
+    } as any);
+    expect(out.options).toEqual([[]]);
+  });
+
+  // Bug (#1017 pattern): formatResult reads call.id / call.function.name without a null guard.
+  it.failing("skips a null entry in tool_calls and keeps valid calls", () => {
+    const out = OutputDeepSeekChat({
+      ...base,
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            content: null,
+            tool_calls: [
+              null,
+              { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+            ],
+          },
+        },
+      ],
+    } as any);
+    expect(out.content).toEqual([
+      { functionId: "t1", type: "function_use", name: "fn", input: {} },
+    ]);
+  });
+
+  // Bug (#1017 pattern): a tool call with no `function` key throws on call.function.name.
+  it.failing("does not throw on a tool call missing its function payload", () => {
+    expect(() =>
+      OutputDeepSeekChat({
+        ...base,
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: { content: null, tool_calls: [{ id: "t1", type: "function" }] },
+          },
+        ],
+      } as any),
+    ).not.toThrow();
+  });
+
+  it("drops an empty-string text block (unlike xAI/OpenAI)", () => {
+    const out = OutputDeepSeekChat({
+      ...base,
+      choices: [{ finish_reason: "stop", message: { content: "" } }],
+    } as any);
+    expect(out.content).toEqual([]);
+  });
+});

@@ -14,31 +14,26 @@ on:
         required: false
         default: ''
 
+# The job token with actions: write is all cache list and delete need. The
+# admin-level App token isn't minted here, so the gh extension downloaded below
+# never sees it.
 permissions:
-  contents: write
   actions: write
 
 jobs:
   cleanup:
     # A fork PR's pull_request events run without the repo's secrets and with a
-    # read-only token, so this job can neither mint the bot token nor delete a
-    # cache there. Fork runs only write caches under refs/pull/N/merge, and only
-    # when they miss development's cache; GitHub evicts those after 7 days unused.
+    # read-only token, so this job can't delete a cache there. Fork runs only
+    # write caches under refs/pull/N/merge, and only when they miss
+    # development's cache; GitHub evicts those after 7 days unused.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Generate bot token
-        id: bot-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
       - name: Install GH Actions Cache Extension
         run: gh extension install actions/gh-actions-cache
         env:
-          GH_TOKEN: ${{ steps.bot-token.outputs.token }}
-          GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Resolve refs to clean
         id: refs
@@ -155,5 +150,5 @@ jobs:
           BRANCH_REF: ${{ steps.refs.outputs.branch_ref }}
           TAG_REF: ${{ steps.refs.outputs.tag_ref }}
           REPO: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
-          GH_TOKEN: ${{ steps.bot-token.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}

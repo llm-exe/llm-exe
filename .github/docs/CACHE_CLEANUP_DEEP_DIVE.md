@@ -43,8 +43,8 @@ flowchart LR
     end
 
     subgraph S["Secrets and Identity"]
-        s1["APP_CLIENT_ID + APP_PRIVATE_KEY"]:::file
-        bot["llm-exe-bot[bot]\nshort-lived token\n(needs actions: write)"]:::file
+        s1["permissions: actions: write"]:::file
+        bot["job GITHUB_TOKEN\nno App token, no secrets"]:::file
     end
 
     subgraph A["cache-cleanup.yml"]
@@ -118,7 +118,7 @@ flowchart TB
 
 Source: [.github/workflows/cache-cleanup.yml](../workflows/cache-cleanup.yml) the `on:` block (triggers), the job `if:` (fork skip) and the `Resolve refs to clean` step.
 
-Why fork PRs are skipped: GitHub runs a fork PR's `pull_request` events without the repo's secrets and variables and with a read-only `GITHUB_TOKEN`, so the job can neither mint the bot token nor delete a cache, and it used to fail on every fork merge. A fork's runs only write caches under `refs/pull/N/merge`, and only when they miss development's cache (a lockfile change). GitHub evicts those after 7 days unused. `pull_request_target` could clean them, but it would hand a write token to an event any outside account can start, which isn't worth a few short-lived caches.
+Why fork PRs are skipped: GitHub runs a fork PR's `pull_request` events without the repo's secrets and variables and with a read-only `GITHUB_TOKEN`, so the job can't delete a cache there, and it used to fail on every fork merge at the bot token step it no longer has. A fork's runs only write caches under `refs/pull/N/merge`, and only when they miss development's cache (a lockfile change). GitHub evicts those after 7 days unused. `pull_request_target` could clean them, but it would hand a write token to an event any outside account can start, which isn't worth a few short-lived caches.
 
 [Back to top](#navigate)
 
@@ -181,22 +181,21 @@ flowchart TB
     classDef perm fill:#7c2d12,color:#fff,stroke:#000
 
     start([Workflow event])
-    start --> P1["permissions block\ncontents: write\nactions: write"]:::perm
+    start --> P1["permissions block\nactions: write"]:::perm
     P1 --> J1
 
     subgraph J1["Job: cleanup (ubuntu-latest)"]
         direction TB
-        s1["Step 1: Generate bot token\nactions/create-github-app-token@v3"]:::step
-        s2["Step 2: Install gh extension\ngh extension install actions/gh-actions-cache"]:::step
-        s3["Step 3: Resolve refs to clean\nbash, sets pr_ref, branch_ref, tag_ref outputs"]:::step
-        s4["Step 4: Cleanup Caches\nlist + dedupe + delete loop"]:::step
-        s1 --> s2 --> s3 --> s4
+        s2["Step 1: Install gh extension\ngh extension install actions/gh-actions-cache"]:::step
+        s3["Step 2: Resolve refs to clean\nbash, sets pr_ref, branch_ref, tag_ref outputs"]:::step
+        s4["Step 3: Cleanup Caches\nlist + dedupe + delete loop"]:::step
+        s2 --> s3 --> s4
     end
 
     J1 --> done([end])
 ```
 
-No matrix, no fan-out, no concurrency group. One run per event. Why `actions: write` is required: deleting cache entries via `gh actions-cache delete` writes to the Actions store. Without it, `gh` returns 403.
+No matrix, no fan-out, no concurrency group. One run per event. Why `actions: write` is required: deleting cache entries via `gh actions-cache delete` writes to the Actions store. Without it, `gh` returns 403. It is the only permission the job asks for, and the job uses its own `GITHUB_TOKEN` rather than the llm-exe-bot App token, which is admin on the repo. The extension binary is downloaded at run time, so it only ever sees a token that can manage caches.
 
 [Back to top](#navigate)
 
@@ -211,15 +210,12 @@ sequenceDiagram
     autonumber
     participant E as Event
     participant J as cleanup job
-    participant T as Token mint
     participant GHX as gh extension install
     participant RES as Resolve refs step
     participant CLR as Cleanup Caches step
     participant API as GitHub Actions Cache API
 
     E->>J: pull_request closed / release published / dispatch
-    J->>T: create-github-app-token (APP_CLIENT_ID, APP_PRIVATE_KEY)
-    T-->>J: short-lived bot token
     J->>GHX: gh extension install actions/gh-actions-cache
     GHX-->>J: extension ready on PATH
     J->>RES: bash resolves event_name branches
@@ -365,7 +361,7 @@ Why `-L 100`: that is the page size, not the total. Caches beyond 100 per ref on
 
 ## 8. External calls
 
-Four outbound interactions. All authenticated with the bot token.
+Three outbound interactions. All authenticated with the job `GITHUB_TOKEN` (actions: write).
 
 ```mermaid
 flowchart LR
@@ -374,13 +370,12 @@ flowchart LR
     classDef api fill:#1f2937,color:#fff,stroke:#000
 
     subgraph Setup["Before listing"]
-        s1["actions/create-github-app-token@v3\nauth: APP_CLIENT_ID + APP_PRIVATE_KEY\nwhy: short-lived token with actions: write"]:::pre
-        s2["gh extension install\nactions/gh-actions-cache\nauth: bot token\nwhy: add list/delete subcommands"]:::pre
+        s2["gh extension install\nactions/gh-actions-cache\nauth: job GITHUB_TOKEN\nwhy: add list/delete subcommands"]:::pre
     end
 
     subgraph Runtime["During the cleanup"]
-        d1["gh actions-cache list -R -B -L 100\nauth: GH_TOKEN bot token\nwhy: enumerate cache keys for a ref"]:::tool
-        d2["gh actions-cache delete &lt;key&gt; -R --confirm\nauth: GH_TOKEN bot token\nwhy: remove one cache entry"]:::tool
+        d1["gh actions-cache list -R -B -L 100\nauth: GH_TOKEN job token\nwhy: enumerate cache keys for a ref"]:::tool
+        d2["gh actions-cache delete &lt;key&gt; -R --confirm\nauth: GH_TOKEN job token\nwhy: remove one cache entry"]:::tool
     end
 
     subgraph Backend["GitHub side"]
@@ -388,14 +383,13 @@ flowchart LR
         b2["api.github.com\n/repos/{owner}/{repo}/actions/caches\n(delete by key + ref)"]:::api
     end
 
-    s1 --> s2
     s2 --> d1
     d1 --> b1
     d1 --> d2
     d2 --> b2
 ```
 
-The action token (`GITHUB_TOKEN`) is overridden by the bot token via env on both setup and cleanup steps. Both `GH_TOKEN` (used by `gh`) and `GITHUB_TOKEN` (used by some extensions internally) point at the same minted token to avoid auth ambiguity.
+Both `GH_TOKEN` (used by `gh`) and `GITHUB_TOKEN` (used by some extensions internally) are set to the job's own `GITHUB_TOKEN` on the setup and cleanup steps, so there is one token and no auth ambiguity.
 
 [Back to top](#navigate)
 
@@ -476,12 +470,12 @@ flowchart TB
     classDef effect fill:#374151,color:#fff,stroke:#000
     classDef fix fill:#064e3b,color:#fff,stroke:#000
 
-    F1["Bot token mint fails\nAPP_CLIENT_ID or APP_PRIVATE_KEY rotated"]:::fail
-    F1 --> F1E["job fails at step 1\nno cache deletion happens"]:::effect
-    F1E --> F1X["rotate app key, re-add secret"]:::fix
+    F1["Repo or org caps the job token at read-only\n(Actions settings change)"]:::fail
+    F1 --> F1E["list works, every delete returns 403\nno cache deletion happens"]:::effect
+    F1E --> F1X["allow the workflow's actions: write in Settings, Actions"]:::fix
 
     F2["gh extension install fails\nnetwork or GitHub outage"]:::fail
-    F2 --> F2E["job fails at step 2\nno list/delete possible"]:::effect
+    F2 --> F2E["job fails at step 1\nno list/delete possible"]:::effect
     F2E --> F2X["re-run workflow, transient"]:::fix
 
     F3["gh actions-cache list fails for one ref"]:::fail
@@ -530,10 +524,10 @@ flowchart LR
     K1["File"]:::k --- V1[".github/workflows/cache-cleanup.yml"]:::v
     K2["Triggers"]:::k --- V2["pull_request closed (same-repo PRs only), release published, workflow_dispatch"]:::v
     K3["Inputs"]:::k --- V3["branch (string, optional, dispatch only)"]:::v
-    K4["Permissions"]:::k --- V4["contents: write, actions: write"]:::v
+    K4["Permissions"]:::k --- V4["actions: write only"]:::v
     K5["Jobs"]:::k --- V5["1 (cleanup)"]:::v
     K6["Runner"]:::k --- V6["ubuntu-latest"]:::v
-    K7["Identity"]:::k --- V7["llm-exe-bot[bot] via App token"]:::v
+    K7["Identity"]:::k --- V7["job GITHUB_TOKEN (no App token)"]:::v
     K8["GH extension"]:::k --- V8["actions/gh-actions-cache"]:::v
     K9["List page size"]:::k --- V9["100 per ref"]:::v
     K10["Protected branch"]:::k --- V10["development (hardcoded skip)"]:::v

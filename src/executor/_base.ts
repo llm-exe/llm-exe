@@ -230,6 +230,9 @@ export abstract class BaseExecutor<
       );
       _metadata.setItem({ output });
 
+      // Stamp `end` before the terminal hook fires so onSuccess can compute
+      // the duration (issue #1024).
+      _metadata.setItem({ end: new Date().getTime() });
       this.collectHookErrors(
         this.runHook("onSuccess", _metadata.asPlainObject(), traceId),
         _metadata
@@ -240,6 +243,7 @@ export abstract class BaseExecutor<
         error,
         errorMessage: error.message,
         ...getErrorMetadata(error),
+        end: new Date().getTime(),
       });
       this.collectHookErrors(
         this.runHook("onError", _metadata.asPlainObject(), traceId),
@@ -247,7 +251,11 @@ export abstract class BaseExecutor<
       );
       throw error;
     } finally {
-      _metadata.setItem({ end: new Date().getTime() });
+      // `end` is normally already stamped before onSuccess/onError; keep that
+      // value so every terminal hook sees the same timestamp.
+      if (_metadata.asPlainObject().end == null) {
+        _metadata.setItem({ end: new Date().getTime() });
+      }
       // onComplete is the last hook to fire. If a user callback registered
       // here throws, there is nothing after to surface the failure into the
       // returned metadata. The return value is still collected for callers

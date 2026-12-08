@@ -74,6 +74,8 @@ export type {
   LlmProvider,
   BaseLlm,
   OutputUsage,
+  OutputResultContent,
+  OutputResultsFunction,
   OpenAIModelName,
   IChatMessages,
   ExecutorContext,

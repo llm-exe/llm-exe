@@ -309,4 +309,40 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
       ).toBeNull();
     });
   });
+
+  describe("null entries inside content (#1017; Gemini equivalent: #994)", () => {
+    const base = {
+      id: "msg_1",
+      model: "claude-x",
+      stop_reason: "end_turn",
+      usage: { input_tokens: 1, output_tokens: 1 },
+    };
+
+    // Bug: formatResult reads result.type on each entry without a null guard.
+    it.failing("skips a null entry in content and keeps valid blocks", () => {
+      const out = OutputAnthropicClaude3Chat({
+        ...base,
+        content: [null, { type: "text", text: "ok" }],
+      } as any);
+      expect(out.content).toEqual([{ type: "text", text: "ok" }]);
+    });
+
+    it("skips non-object primitives that have no matching type", () => {
+      const out = OutputAnthropicClaude3Chat({
+        ...base,
+        content: ["stray", 42, { type: "text", text: "ok" }],
+      } as any);
+      expect(out.content).toEqual([{ type: "text", text: "ok" }]);
+    });
+
+    it("keeps tool_use blocks with a missing id as functionId undefined", () => {
+      const out = OutputAnthropicClaude3Chat({
+        ...base,
+        content: [{ type: "tool_use", name: "fn", input: { a: 1 } }],
+      } as any);
+      expect(out.content).toEqual([
+        { functionId: undefined, type: "function_use", name: "fn", input: { a: 1 } },
+      ]);
+    });
+  });
 });

@@ -1,9 +1,11 @@
 name: Release / Draft PR
 
 on:
-  pull_request:
-    types:
-      - closed
+  # Every merge to development is a push, fork PRs included. The old
+  # pull_request closed trigger ran fork merges without the repo's secrets and
+  # variables, so the bot token step failed and the draft release PR went stale.
+  # A push always runs in this repo's context and never carries PR input.
+  push:
     branches:
       - development
 
@@ -15,10 +17,15 @@ permissions:
   contents: write
   pull-requests: write
 
+# One run at a time. The bump path admin-merges a PR into development, and that
+# push queues the next run, which finds the version already ahead of the latest
+# tag and only refreshes the draft PR.
+concurrency:
+  group: release-draft-pr
+  cancel-in-progress: false
+
 jobs:
   draft-dev-to-main-pr:
-    # Run for release events OR when a PR is merged to development (except version bump PRs)
-    if: ${{ github.event_name == 'release' || !(github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'development' && github.event.pull_request.head.ref == 'bump-version-branch') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

@@ -36,12 +36,12 @@ flowchart LR
     classDef out fill:#581c87,color:#fff,stroke:#000
 
     subgraph T["Triggers"]
-        t1["pull_request closed\nbase: development"]:::trig
+        t1["push\nbranch: development"]:::trig
         t2["release published"]:::trig
     end
 
-    subgraph G["Skip Gate"]
-        sk["if: release OR\n(merged AND base=development\nAND head != bump-version-branch)"]:::gate
+    subgraph G["Concurrency"]
+        sk["group: release-draft-pr\none run at a time, next one queued"]:::gate
     end
 
     subgraph J["draft-main-pr.yml (single job)"]
@@ -78,8 +78,7 @@ flowchart LR
 
     t1 --> sk
     t2 --> sk
-    sk -->|pass| Jb
-    sk -.->|bump-version-branch merge| skip(["skip"])
+    sk --> Jb
     s1 --> bot
     bot --> Jb
     Jb --> tags
@@ -104,7 +103,7 @@ flowchart LR
 
 ## 2. Triggers
 
-Two entry points. One skip gate to prevent recursion.
+Two entry points, one run at a time.
 
 ```mermaid
 flowchart TB
@@ -115,24 +114,24 @@ flowchart TB
     start([event arrives])
     start --> ev{event_name?}
 
-    ev -->|pull_request| pr{closed AND base=development?}
+    ev -->|push| br{branch == development?}
     ev -->|release| rel{action=published?}
 
-    pr -->|no| stopA([no match, skipped])
-    pr -->|yes| merge{merged == true?}
-    rel -->|yes| proceed[(run job)]:::out
+    br -->|no| stopA([no match, skipped])
+    br -->|yes| queue{another run in progress?}:::gate
+    rel -->|yes| queue
     rel -->|no| stopB([no match, skipped])
 
-    merge -->|false| skipC([closed but not merged, skipped])
-    merge -->|true| headref{head.ref == bump-version-branch?}
-
-    headref -->|yes| skipD([avoid recursion, skipped]):::gate
-    headref -->|no| proceed
+    queue -->|yes| wait([wait in the release-draft-pr group]):::gate
+    queue -->|no| proceed[(run job)]:::out
+    wait --> proceed
 ```
 
-Source: [.github/workflows/draft-main-pr.yml](../workflows/draft-main-pr.yml) lines 3-11 (triggers), line 21 (skip gate).
+Source: [.github/workflows/draft-main-pr.yml](../workflows/draft-main-pr.yml) the `on:` block (triggers) and the `concurrency:` block.
 
-Why the bump-version-branch exclusion exists: this workflow opens a PR from `bump-version-branch` to `development` and admin-merges it. That merge is itself a `pull_request closed to development` event, which would re-trigger the workflow infinitely. The `head.ref != 'bump-version-branch'` clause breaks the loop.
+Why `push` and not `pull_request closed`: GitHub runs a fork PR's `pull_request` events without the repo's secrets and variables, so every fork merge failed at the bot token step and the draft PR missed that merge. A push to `development` runs in this repo's context for every merge, carries no PR input, and also covers direct pushes. Unmerged closes no longer start a run.
+
+Why no skip gate for the bump merge: this workflow opens a PR from `bump-version-branch` to `development` and admin-merges it, which is a push to `development`. That push queues one more run. The concurrency group holds it until the first run ends, and by then `package.json` is ahead of the latest tag, so it sets `BUMP_VERSION=false` and only refreshes the draft PR. It cannot loop.
 
 [Back to top](#navigate)
 
@@ -148,7 +147,7 @@ flowchart TB
     classDef cond fill:#7c2d12,color:#fff,stroke:#000
     classDef boot fill:#1e3a8a,color:#fff,stroke:#000
 
-    start([event passes skip gate])
+    start([run starts])
     start --> J1
 
     subgraph J1["draft-dev-to-main-pr (ubuntu-latest)"]
@@ -190,8 +189,8 @@ sequenceDiagram
     participant GH as GitHub API
     participant REM as origin remote
 
-    E->>J: pull_request closed OR release published
-    Note over J: skip gate evaluated
+    E->>J: push to development OR release published
+    Note over J: waits for any earlier run (concurrency group)
     J->>G: checkout fetch-depth 0
     J->>T: create-github-app-token@v3
     T-->>J: bot token
@@ -222,7 +221,7 @@ sequenceDiagram
         J->>REM: push origin bump-version-branch (force fallback)
         J->>GH: gh pr create base=development head=bump-version-branch
         J->>GH: gh pr merge --admin --squash --delete-branch
-        Note over GH: triggers pull_request closed AND skip gate filters it
+        Note over GH: pushes to development, which queues one more run that only refreshes the draft PR
     end
     alt NEW_COMMITS=true
         alt PR_EXISTS=true
@@ -295,7 +294,7 @@ Source: lines 54-117 (including pre-release short-circuit at lines 60-67 and 96-
 
 ## 6. The patch-bump path
 
-When the workflow self-bumps `package.json` on `development`, and how the resulting merge does not re-trigger an infinite loop.
+When the workflow self-bumps `package.json` on `development`, and why the resulting merge cannot loop.
 
 ```mermaid
 flowchart TB
@@ -313,15 +312,14 @@ flowchart TB
     S3 --> S4["git push origin bump-version-branch\n|| git push --force"]:::step
     S4 --> S5["gh pr create\n--base development\n--head bump-version-branch\ntitle: 'Bump Version on PR to Main'"]:::step
     S5 --> S6["gh pr merge N\n--admin --squash --delete-branch"]:::step
-    S6 --> EV[("emits pull_request closed event\nbase=development\nhead=bump-version-branch")]:::out
-    EV --> SK{skip gate filter}:::cond
-    SK -->|head.ref == bump-version-branch| OUT2([workflow run skipped]):::skip
-    SK -.->|hypothetical re-run| LOOP([infinite loop])
+    S6 --> EV[("push to development\n(the squash merge)")]:::out
+    EV --> SK{concurrency group}:::cond
+    SK -->|queued until this run ends| OUT2(["next run: version already ahead\nBUMP_VERSION=false, refresh draft PR only"]):::skip
 ```
 
-Recursion control: step 11 (the draft PR step) runs on the same execution as step 10, so the version bump and the draft PR title are kept consistent within one run. The bump-version-branch merge that follows is filtered by the skip gate at line 21, so it does not start a second run that would race the first.
+Recursion control: step 11 (the draft PR step) runs on the same execution as step 10, so the version bump and the draft PR title are kept consistent within one run. The bump merge that follows is a push to `development`. It queues a second run that waits for this one in the `release-draft-pr` concurrency group, so the two never race, and the second run finds nothing to bump.
 
-Source: lines 187-249 (the 5 bump sub-steps), line 21 (skip gate).
+Source: the 5 bump sub-steps and the `concurrency:` block.
 
 [Back to top](#navigate)
 
@@ -500,7 +498,7 @@ flowchart LR
     DR --> O2["bump-version-branch PR\n(only when BUMP_VERSION=true AND NEW_COMMITS=true)"]:::out
     DR --> O3["package.json patched on development\n(via squash-merge of bump PR)"]:::out
 
-    O2 --> SELF["pull_request closed event\nfor bump-version-branch\nfiltered by skip gate -&gt; no re-run"]:::cons
+    O2 --> SELF["push to development\nqueues one run that only\nrefreshes the draft PR"]:::cons
 
     O1 --> M["maintainer reviews release queue\n(sees titles, decides timing)"]:::human
     M --> RDY["maintainer marks PR ready for review\n(undraft)"]:::human
@@ -512,12 +510,12 @@ flowchart LR
     REL --> RT["release published event\nre-triggers draft-main-pr.yml\nfor next cycle"]:::cons
     RT --> DR
 
-    O3 --> NXT["next pull_request closed to development\nreads the new package.json version\nBUMP_VERSION likely false now"]:::cons
+    O3 --> NXT["next push to development\nreads the new package.json version\nBUMP_VERSION false now"]:::cons
 ```
 
 The draft PR is the release queue. Every merge to `development` and every published release refreshes its title and body, so the maintainer always sees a current view of what is in flight.
 
-Why the cascade does not cycle uncontrollably: the bump-version-branch event is filtered at the skip gate, and the only events that re-enter the workflow are real merges to development or human-published releases.
+Why the cascade does not cycle: the bump merge starts exactly one more run, which has nothing to bump. Everything else that re-enters the workflow is a real push to development or a human-published release.
 
 [Back to top](#navigate)
 
@@ -530,9 +528,7 @@ One run as a finite state machine across all branches of logic.
 ```mermaid
 stateDiagram-v2
     [*] --> Queued: event arrives
-    Queued --> SkipChecking: workflow starts
-    SkipChecking --> Skipped: bump-version-branch merge
-    SkipChecking --> Booting: real event
+    Queued --> Booting: earlier run in the concurrency group finished
     Booting --> Setup: checkout + token
     Setup --> VersionRead: read tags + package.json
     VersionRead --> PreReleaseCheck: package.json version has -suffix?
@@ -564,7 +560,6 @@ stateDiagram-v2
     Updating --> Failed: gh pr edit error
     Creating --> Failed: gh pr create error
 
-    Skipped --> [*]
     Completed --> [*]
     Failed --> [*]
 ```
@@ -629,9 +624,9 @@ flowchart TB
     F8bX["intentional: maintainer drives beta.0 -> beta.1 -> ... -> final manually\nworkflow respects every hand-set pre-release version"]:::fix
     F8bE --> F8bX
 
-    F9["Skip gate misses an edge case\n(bot identity rename, branch rename)"]:::fail
-    F9 --> F9E["bump merge re-triggers workflow\ninfinite loop possible"]:::effect
-    F9X["audit line 21 condition\nany change to bump-version-branch name\nmust update the gate"]:::fix
+    F9["Bump merge did not land\n(admin merge refused, branch protection change)"]:::fail
+    F9 --> F9E["package.json still at the tag\nnext push tries the bump again\ngh pr create fails if the bump PR is still open"]:::effect
+    F9X["merge or close the open bump-version-branch PR\nthe next push to development re-runs cleanly"]:::fix
     F9E --> F9X
 
     F10["Bot token mint fails\n(APP_CLIENT_ID rotation lag)"]:::fail
@@ -652,8 +647,8 @@ flowchart LR
     classDef v fill:#374151,color:#fff,stroke:#000
 
     K1["File"]:::k --- V1[".github/workflows/draft-main-pr.yml"]:::v
-    K2["Triggers"]:::k --- V2["pull_request closed (base: development) + release published"]:::v
-    K3["Skip gate"]:::k --- V3["release OR (merged AND base=development AND head != bump-version-branch)"]:::v
+    K2["Triggers"]:::k --- V2["push to development + release published"]:::v
+    K3["Concurrency"]:::k --- V3["group release-draft-pr, cancel-in-progress false: one run at a time"]:::v
     K4["Permissions"]:::k --- V4["contents/PR: write, id-token: write"]:::v
     K5["Runner"]:::k --- V5["ubuntu-latest"]:::v
     K6["Jobs"]:::k --- V6["one job, ~12 sequential steps"]:::v

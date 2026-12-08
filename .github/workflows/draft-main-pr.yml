@@ -147,38 +147,38 @@ jobs:
           # Get PR numbers from merge commits
           PR_NUMBERS=$(git log $MERGE_BASE..origin/development --merges --pretty=format:"%s" | grep -oP 'Merge pull request #\K[0-9]+') || true
           
-          # Initialize PR_TITLES
-          PR_TITLES=""
-          
+          # PR titles are written by PR authors, forks included, and an author can
+          # edit a title after the merge. Keep them out of GITHUB_ENV: a crafted
+          # title could set variables for every later step, and those steps hold
+          # the bot token. They go to a file instead, one line each, written with
+          # printf so nothing in a title is interpreted.
+          PR_TITLES_FILE="$RUNNER_TEMP/pr_titles.md"
+          : > "$PR_TITLES_FILE"
+
           # Fetch PR details for each PR number
           if [ -n "$PR_NUMBERS" ]; then
             while IFS= read -r pr_num; do
               if [ -n "$pr_num" ]; then
                 # Fetch PR info with error handling
-                if pr_info=$(gh pr view "$pr_num" --json number,title --jq '"- #\(.number): \(.title)"' 2>/dev/null); then
-                  PR_TITLES="${PR_TITLES}${pr_info}\n"
+                if pr_info=$(gh pr view "$pr_num" --json number,title --jq '"- #\(.number): \(.title | gsub("[\r\n]+"; " "))"' 2>/dev/null); then
+                  printf '%s\n' "$pr_info" >> "$PR_TITLES_FILE"
                 else
                   echo "Warning: Could not fetch details for PR #$pr_num"
                 fi
               fi
             done <<< "$PR_NUMBERS"
           fi
-          
-          # Count PRs for logging
-          if [ -n "$PR_TITLES" ]; then
-            PR_COUNT=$(echo -e "$PR_TITLES" | grep -c "^- #" || echo "0")
+
+          # Count PRs for logging. grep -c prints 0 and exits 1 when nothing matches.
+          PR_COUNT=$(grep -c '^- #' "$PR_TITLES_FILE" || true)
+          if [ "$PR_COUNT" -gt 0 ]; then
             echo "Found $PR_COUNT PRs to include in release"
           else
             echo "No PRs found between main and development"
-            PR_COUNT=0
           fi
-          
-          # Always set PR_TITLES (even if empty) to avoid undefined variable issues
-          echo "PR_TITLES<<EOF" >> $GITHUB_ENV
-          echo -e "$PR_TITLES" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
-          
-          echo "PR_COUNT=$PR_COUNT" >> $GITHUB_ENV
+
+          echo "PR_TITLES_FILE=$PR_TITLES_FILE" >> "$GITHUB_ENV"
+          echo "PR_COUNT=$PR_COUNT" >> "$GITHUB_ENV"
         env:
           GH_TOKEN: ${{ steps.bot-token.outputs.token }}
           GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
@@ -270,7 +270,8 @@ jobs:
         if: env.NEW_COMMITS == 'true'
         run: |
           # Build PR body with proper formatting using $'...' for escape sequences
-          # PR_COUNT is already calculated and set in the "Get merged PR titles for release" step
+          # PR_COUNT and PR_TITLES_FILE are set in the "Get merged PR titles for release" step
+          PR_TITLES=$(cat "$PR_TITLES_FILE")
           if [ "$PR_COUNT" -gt 0 ]; then
             PR_BODY=$'## 📦 Changes in this release:\n\n'"${PR_TITLES}"$'\n\nThis release includes '"${PR_COUNT}"$' merged pull request(s) from the development branch.'
           else

@@ -349,14 +349,14 @@ flowchart TB
     GR --> GRO["PR_NUMBERS\n(newline-separated, may be empty)"]:::calc
 
     GRO --> LOOP{for each pr_num}
-    LOOP -->|pr_num non-empty| GH1["gh pr view pr_num\n--json number,title\n--jq '\"- #(.number): (.title)\"'"]:::gh
-    GH1 -->|success| APP["append line + literal \\n to PR_TITLES"]:::calc
+    LOOP -->|pr_num non-empty| GH1["gh pr view pr_num\n--json number,title\n--jq '\"- #(.number): (.title, CR/LF to space)\"'"]:::gh
+    GH1 -->|success| APP["printf one line to\nRUNNER_TEMP/pr_titles.md"]:::calc
     GH1 -->|fail| WARN["log warning, skip this number"]:::calc
     APP --> LOOP
     WARN --> LOOP
-    LOOP -->|done| CT["PR_COUNT = grep -c '^- #'\non PR_TITLES (or 0)"]:::calc
+    LOOP -->|done| CT["PR_COUNT = grep -c '^- #'\non the titles file (0 if none)"]:::calc
 
-    CT --> EXP1["export PR_TITLES heredoc to GITHUB_ENV"]:::out
+    CT --> EXP1["export PR_TITLES_FILE path to GITHUB_ENV\n(the titles themselves never go there)"]:::out
     CT --> EXP2["export PR_COUNT to GITHUB_ENV"]:::out
 ```
 
@@ -364,7 +364,8 @@ Notes on robustness:
 
 - `|| true` after `grep -oP` ensures an empty merge log does not fail the step under `set -e`.
 - The PR-view loop swallows individual failures with `2>/dev/null` and a warning, so one missing PR (deleted, private, etc) does not poison the whole release body.
-- `PR_TITLES` is always exported, even if empty, to prevent unbound variable errors in step 11.
+- The titles file always exists, even if empty, so step 11 can `cat` it without an unbound variable.
+- PR titles never pass through `GITHUB_ENV`. Any PR author, forks included, writes their title and can still edit it after the merge, and a crafted title could add variables for every later step, which hold the bot token. Titles go to a file with `printf '%s\n'`, with CR and LF replaced by spaces in `jq`.
 
 Squash-merged PRs without the literal `Merge pull request #N` subject are missed by the grep. The `llm-exe` repo currently uses merge commits for PR integration, so this works in practice.
 
@@ -390,7 +391,7 @@ flowchart TB
     A --> G{NEW_COMMITS == true?}:::dec
     G -->|no| SK([skip the whole step])
     G -->|yes| B1{PR_COUNT &gt; 0?}:::dec
-    B1 -->|yes| BODY1["PR_BODY =\n'## Changes in this release:\\n\\n'\n+ PR_TITLES\n+ '\\n\\nThis release includes N merged pull request(s)...'"]:::calc
+    B1 -->|yes| BODY1["PR_BODY =\n'## Changes in this release:\\n\\n'\n+ PR_TITLES (cat of the titles file)\n+ '\\n\\nThis release includes N merged pull request(s)...'"]:::calc
     B1 -->|no| BODY2["PR_BODY =\n'## Changes in this release:\\n\\nThis release includes changes from the development branch.'"]:::calc
 
     BODY1 --> L{len(PR_BODY) &gt; 65000?}:::dec
@@ -539,7 +540,7 @@ stateDiagram-v2
     BumpDecided --> NextVersionSet: NEW_VERSION computed
     PreReleaseLane --> NextVersionSet: NEW_VERSION = v + full pre-release version
     NextVersionSet --> PRChecked: gh pr list result -&gt; PR_EXISTS
-    PRChecked --> TitlesFetched: PR_TITLES + PR_COUNT
+    PRChecked --> TitlesFetched: titles file + PR_COUNT
     TitlesFetched --> CommitsChecked: NEW_COMMITS set
 
     CommitsChecked --> NoNewCommits: NEW_COMMITS=false

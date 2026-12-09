@@ -6,7 +6,7 @@ The examples import `llm-exe` from the parent directory (`"llm-exe": ".."` in `e
 
 ## API keys
 
-Most examples call real providers, so they need API keys. Create a `.env` file in the **repository root** (not in `examples/`). The npm scripts load it with `eval $(cat .env)`, so write one `KEY=value` per line with no `export`, no quotes, and no spaces:
+Most examples call real providers, so they need API keys. Create a `.env` file in the **repository root** (not in `examples/`). The npm scripts load it with `eval $(cat .env)`, so write one `KEY=value` per line with no `export`, no quotes, no spaces, and no `#` comments. A comment line anywhere in the file makes the script run nothing and still exit with success:
 
 ```bash
 OPENAI_API_KEY=sk-...

@@ -2,7 +2,7 @@
 
 Runnable examples of common llm-exe patterns. Each `*.ts` file exports a function, and most have a matching `*.test.ts` that calls it. Some of these files also feed the code samples on [llm-exe.com](https://llm-exe.com).
 
-The examples import `llm-exe` from the parent directory (`"llm-exe": ".."` in `examples/package.json`), so they always run against the local source.
+The examples import `llm-exe` from the parent directory (`"llm-exe": ".."` in `examples/package.json`). That resolves to the built package in `dist/`, not to `src/`, so rebuild after changing the source or the examples run the old build.
 
 ## API keys
 
@@ -27,6 +27,8 @@ From the repository root:
 
 ```bash
 npm install
+npm run build:package          # the examples import the built dist/, not src/
+(cd examples && npm install)   # links llm-exe into examples/node_modules
 
 # Run every example test (calls real providers, so it costs tokens)
 npm run test-examples
@@ -37,6 +39,8 @@ npm run test-one
 # Run the self-refinement chain script (examples/chains/self-refinement/usage.ts)
 npm run run-one
 ```
+
+Skip the build or the `examples/` install and every example fails with `Cannot find module 'llm-exe'`.
 
 To run a different test file, pass its path to Jest with the examples config:
 

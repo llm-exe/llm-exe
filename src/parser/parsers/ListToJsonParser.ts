@@ -112,6 +112,7 @@ export class ListToJsonParser<
             context: {
               operation: "ListToJsonParser.parse",
               parser: "listToJson",
+              reason: "schema_validation_failed",
               schemaErrors: valid.map((error) => error.stack),
             },
           });

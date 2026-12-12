@@ -68,7 +68,7 @@ export function helpJsonMarkup(str: string) {
       input.length
     ) === markdownJsonEndsWith
   ) {
-    return str
+    return input
       .substring(
         markdownJsonStartsWith.length,
         input.length - markdownJsonEndsWith.length

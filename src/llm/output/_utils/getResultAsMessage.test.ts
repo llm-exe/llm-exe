@@ -114,7 +114,7 @@ describe("getResultAsMessage", () => {
     const input = [circular, second, { type: "text", text: "third" }];
     try {
       getResultAsMessage(input as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("llm.invalid_response_shape");
@@ -131,7 +131,7 @@ describe("getResultAsMessage", () => {
     ];
     try {
       getResultAsMessage(input);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("llm.invalid_response_shape");

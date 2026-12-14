@@ -409,15 +409,15 @@ Providing a `schema` enforces `required` fields by default. Input missing a requ
 }
 ```
 
-```[Response]
-\`\`\`json
+````[Response]
+```json
 { "name": "Greg", "age": "89" }
-\`\`\`
+```
 
 or
 
-{ \"name\": \"Greg\", \"age\": \"89\" }
-```
+{ "name": "Greg", "age": "89" }
+````
 
 :::
 

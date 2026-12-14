@@ -1,3 +1,4 @@
+import { BaseLlmOutput } from "@/llm/output/base";
 import { OutputMetaLlama3Chat } from "@/llm/output/llama";
 
 describe("llm-exe:output/OutputMetaLlama3Chat", () => {
@@ -151,6 +152,91 @@ describe("llm-exe:output/OutputMetaLlama3Chat", () => {
       input_tokens: 0,
       output_tokens: 0,
       total_tokens: 0,
+    });
+  });
+
+  describe("partial and malformed responses", () => {
+    const hdr = (input?: string, output?: string) => {
+      const h: Record<string, string> = {};
+      if (input !== undefined) h["x-amzn-bedrock-input-token-count"] = input;
+      if (output !== undefined) h["x-amzn-bedrock-output-token-count"] = output;
+      return h;
+    };
+
+    it("prefers explicit zero body counts over header counts", () => {
+      const output = OutputMetaLlama3Chat(
+        {
+          stop_reason: "stop",
+          prompt_token_count: 0,
+          generation_token_count: 0,
+          generation: "hi",
+        },
+        undefined,
+        hdr("7", "3")
+      );
+      expect(output.usage).toEqual({
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+      });
+    });
+
+    it("mixes body and header counts field by field", () => {
+      const output = OutputMetaLlama3Chat(
+        { stop_reason: "stop", prompt_token_count: 11, generation: "hi" } as any,
+        undefined,
+        hdr("7", "3")
+      );
+      expect(output.usage).toEqual({
+        input_tokens: 11,
+        output_tokens: 3,
+        total_tokens: 14,
+      });
+    });
+
+    it("uses 0 for the side a header omits", () => {
+      const output = OutputMetaLlama3Chat(
+        { stop_reason: "stop", generation: "hi" } as any,
+        undefined,
+        hdr(undefined, "5")
+      );
+      expect(output.usage).toEqual({
+        input_tokens: 0,
+        output_tokens: 5,
+        total_tokens: 5,
+      });
+    });
+
+    it("ignores non-numeric header counts instead of producing NaN", () => {
+      const output = OutputMetaLlama3Chat(
+        { stop_reason: "stop", generation: "hi" } as any,
+        undefined,
+        hdr("abc", "")
+      );
+      expect(output.usage).toEqual({
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+      });
+      expect(Number.isNaN(output.usage.total_tokens)).toBe(false);
+    });
+
+    it("leaves stopReason undefined when stop_reason is missing", () => {
+      const output = OutputMetaLlama3Chat({ generation: "hi" } as any);
+      expect(output.stopReason).toBeUndefined();
+      expect(output.content).toEqual([{ type: "text", text: "hi" }]);
+    });
+
+    it("keeps a single text block when generation is missing, and BaseLlmOutput reads it as empty text", () => {
+      const output = OutputMetaLlama3Chat({ stop_reason: "stop" } as any);
+      expect(output.content).toHaveLength(1);
+      expect(output.content[0].type).toBe("text");
+      expect(output.content[0].text).toBeUndefined();
+      expect(BaseLlmOutput(output).getResultText()).toBe("");
+    });
+
+    it("throws a TypeError when the response body itself is null (current behavior)", () => {
+      expect(() => OutputMetaLlama3Chat(null as any)).toThrow(TypeError);
     });
   });
 });

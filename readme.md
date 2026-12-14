@@ -80,15 +80,28 @@ Every key you pass to `execute()` fills the matching `{{...}}` placeholder in th
 
 #### Prompt Helpers
 
+Prompt templates use [Handlebars](https://handlebarsjs.com/guide/) syntax. `{{#if x}}...{{else}}...{{/if}}` renders the first block only when `x` is truthy. `{{#each list}}...{{/each}}` repeats its block once per item, and `{{this}}` is the current item.
+
 ```ts
-const prompt = createChatPrompt(`
+const prompt = createChatPrompt<{
+  user: { isFirstTime: boolean };
+  topics: string[];
+}>(`
 {{#if user.isFirstTime}}
 Welcome!
 {{else}}
 Welcome back!
 {{/if}}
+Topics:
+{{#each topics}}
+- {{this}}
+{{/each}}
 `);
+
+prompt.format({ user: { isFirstTime: true }, topics: ["billing", "shipping"] });
 ```
+
+The generic (`createChatPrompt<{ ... }>`) is what type-checks the input to `format()` and `execute()`. Without it, any object is accepted: a typo like `usr` compiles and silently renders the `{{else}}` branch. TypeScript can't see typos inside the template string itself, so pass `{ validateInput: "strict" }` as the second argument to throw when the input is missing a variable the template uses. See [Prompt Validation](https://llm-exe.com/prompt/validation.html).
 
 #### Built-In Parsers
 

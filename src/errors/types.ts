@@ -254,6 +254,7 @@ export type ErrorContextByCode = {
   "callable.invalid_handler": CallableErrorContext;
   "callable.handler_not_found": CallableErrorContext;
   "callable.validation_failed": CallableErrorContext;
+  "callable.invalid_input": CallableErrorContext;
   "template.invalid_helper_arguments": TemplateHelperContext;
   "state.invalid_arguments": StateErrorContext;
   "auth.aws_signing_input_missing": AwsAuthContext;

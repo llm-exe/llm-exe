@@ -11,8 +11,11 @@ export interface NumberParserOptions {
 
 // A thousands group can't start right after "<digit>," or "10,20,300" would
 // tokenize as 10 and 20,300 instead of three list items.
+// The token is matched atomically via (?=(...))\2 so a failed trailing check
+// can't backtrack into a shorter prefix ("3.5k" must not yield 3). A trailing
+// ".<digit>" is rejected so "4.0.1" doesn't yield 4.0.
 const NUMERIC_TOKEN_PATTERN =
-  /(^|[^\w.])([+-]?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w])/g;
+  /(^|[^\w.])(?=([+-]?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?))\2(?![\w]|\.\d)/g;
 const EXACT_NUMERIC_PATTERN =
   /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 

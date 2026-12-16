@@ -118,7 +118,9 @@ yes
 `stringExtract`
 Use this parser to ensure the response is one of many specific strings you define. This parser does not return the LLM's actual response, but works through the `enum` you provide and looks for a match. When it finds one, it returns the `enum` value, ensuring the response is exactly as expected.
 
-Returns: string
+Returns: the union of your `enum` values (for example `"stop" | "go forward" | "turn left" | "turn right"`)
+
+The return type is inferred from the `enum` array you pass inline, so no `as const` is needed. If you pass a variable typed as `string[]`, the return type widens to `string`.
 
 > **Example Prompt:** <br>You need to reply with one of three options. Either stop, go forward, turn left, turn right.
 
@@ -146,6 +148,28 @@ Go Forward.
 ```
 
 :::
+
+**When it throws.** The parser returns exactly one enum value or throws an `LlmExeError` with code `parser.parse_failed`:
+
+| Situation | Error message | `context.reason` |
+| --- | --- | --- |
+| More than one enum value appears (for example `"stop, then turn left"`) | `Multiple enum values found in input.` | `ambiguous_enum_match` |
+| No enum value appears, or the response is empty | `No matching enum value found in input.` | `no_enum_match` / `empty_input` |
+| `enum` is empty or missing | `No enum values configured.` | `no_enum_values` |
+
+LLMs sometimes hedge ("stop, or maybe turn left"), so handle the error with `try/catch` or an `onError` hook, or tighten the prompt and use `match: "exact"`:
+
+```ts
+import { isLlmExeError } from "llm-exe";
+
+try {
+  const direction = parser.parse("stop, or maybe turn left");
+} catch (error) {
+  if (isLlmExeError(error) && error.code === "parser.parse_failed") {
+    // ask again, or fall back to a default
+  }
+}
+```
 
 ## List to Array
 

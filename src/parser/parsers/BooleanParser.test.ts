@@ -59,7 +59,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -77,7 +77,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("   ");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -95,7 +95,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("maybe");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -121,7 +121,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("true and false");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -228,7 +228,7 @@ describe("llm-exe:parser/BooleanParser", () => {
       const parser = new BooleanParser({ match: "extract" });
       try {
         parser.parse("Yesterday is not an answer.");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).context).toMatchObject({
@@ -280,7 +280,7 @@ describe("llm-exe:parser/BooleanParser", () => {
       const parser = new BooleanParser({ match: "extract" });
       try {
         parser.parse("true and false");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).context).toMatchObject({
@@ -297,7 +297,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("sensitive output");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).not.toHaveProperty("inputExcerpt");
@@ -310,7 +310,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const input = "x".repeat(600);
     try {
       parser.parse(input);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -326,7 +326,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse("maybe");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -345,7 +345,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse(input as unknown as string);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");
@@ -363,7 +363,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse(null as unknown as string);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");
@@ -378,7 +378,7 @@ describe("llm-exe:parser/BooleanParser", () => {
     const parser = new BooleanParser();
     try {
       parser.parse(undefined as unknown as string);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");

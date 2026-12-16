@@ -128,7 +128,7 @@ describe("Model Identification Functions", () => {
     it("throws LlmExeError with configuration.invalid_provider for unsupported models", () => {
       try {
         guessProviderFromModel({ model: "unsupported-model" });
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("configuration.invalid_provider");

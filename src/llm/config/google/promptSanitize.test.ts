@@ -40,7 +40,7 @@ describe("googleGeminiPromptSanitize", () => {
   it("throws LlmExeError with prompt.invalid_messages on empty messages array", () => {
     try {
       googleGeminiPromptSanitize([], {}, {});
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("prompt.invalid_messages");
@@ -58,7 +58,7 @@ describe("googleGeminiPromptSanitize", () => {
         {},
         {}
       );
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("prompt.invalid_messages");

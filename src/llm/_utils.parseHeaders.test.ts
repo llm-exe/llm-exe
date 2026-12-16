@@ -165,7 +165,7 @@ describe("parseHeaders", () => {
 
     try {
       await parseHeaders(config, replacements, payload);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("configuration.invalid_headers");
@@ -192,7 +192,7 @@ describe("parseHeaders", () => {
 
     try {
       await parseHeaders(config, replacements, payload);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       const err = e as LlmExeError;
@@ -220,7 +220,7 @@ describe("parseHeaders", () => {
 
     try {
       await parseHeaders(config, replacements, payload);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       const err = e as LlmExeError;
       const excerpt = String(
@@ -316,7 +316,7 @@ describe("parseHeaders", () => {
 
     try {
       await parseHeaders(config, replacements, payload);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       const ctx = (e as LlmExeError).context as Record<string, unknown>;

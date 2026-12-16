@@ -83,7 +83,7 @@ describe("stateFromOptions", () => {
 
     try {
       stateFromOptions(options, config);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("configuration.missing_option");

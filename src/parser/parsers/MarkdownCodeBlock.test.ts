@@ -26,7 +26,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     const markdown = `nothing here`;
     try {
       parser.parse(markdown)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toEqual({
@@ -49,7 +49,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     const markdown = "```ts\nx\n```\n```js\ny\n```";
     try {
       parser.parse(markdown)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toEqual({
@@ -81,7 +81,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects array input.
       parser.parse([])
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -95,7 +95,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects object input.
       parser.parse({})
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({

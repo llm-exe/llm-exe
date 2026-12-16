@@ -96,7 +96,7 @@ describe("getEmbeddingOutputParser", () => {
     };
     try {
       getEmbeddingOutputParser(config, { some: "response" });
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("embedding.invalid_response_shape");

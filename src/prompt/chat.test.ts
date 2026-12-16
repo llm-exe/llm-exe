@@ -794,7 +794,7 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     const prompt = new ChatPrompt<{ name: string }>("Hello {{name}}");
     try {
       (prompt as any).format(null);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e: any) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect(e.code).toBe("prompt.missing_input");

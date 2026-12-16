@@ -96,7 +96,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const input = `Name: Greg\n`
     try {
       parser.parse(input)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).code).toEqual("parser.schema_validation_failed")
@@ -139,7 +139,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser({ schema })
     try {
       parser.parse(`Age: 82`)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).code).toEqual("parser.schema_validation_failed")
@@ -176,7 +176,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser({ schema })
     try {
       parser.parse(`Active: maybe`)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).code).toEqual("parser.schema_validation_failed")
@@ -195,7 +195,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     expect(() => parser.parse(`Age: hello`)).toThrow(LlmExeError)
     try {
       parser.parse(`Age: hello`)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect((e as LlmExeError).code).toEqual("parser.schema_validation_failed")
     }
@@ -241,7 +241,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser()
     try {
       parser.parse("Name Greg")
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -281,7 +281,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser()
     try {
       parser.parse(": Greg")
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -295,7 +295,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser()
     try {
       parser.parse("Name: Greg\nName: Bob")
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -325,7 +325,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects array input.
       parser.parse([])
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -339,7 +339,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects object input.
       parser.parse({})
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({

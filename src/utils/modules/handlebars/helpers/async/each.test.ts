@@ -11,7 +11,7 @@ describe("eachFnAsync", () => {
   it("throws LlmExeError with template.invalid_helper_arguments when options missing", async () => {
     try {
       await (eachFnAsync as any).call({}, []);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("template.invalid_helper_arguments");

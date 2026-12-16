@@ -102,7 +102,7 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
     const parser = new MarkdownCodeBlocksParser();
     try {
       parser.parse("```ts\nconst x = 1;");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -119,7 +119,7 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
     const parser = new MarkdownCodeBlocksParser();
     try {
       parser.parse(null as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -136,7 +136,7 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
     const parser = new MarkdownCodeBlocksParser();
     try {
       parser.parse([] as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -150,7 +150,7 @@ describe("llm-exe:parser/MarkdownCodeBlocks", () => {
     const parser = new MarkdownCodeBlocksParser();
     try {
       parser.parse({} as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({

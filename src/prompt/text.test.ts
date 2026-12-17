@@ -1,6 +1,7 @@
 
 import { PromptHelper, PromptPartial } from "@/interfaces";
 import { BasePrompt, TextPrompt } from "@/prompt";
+import { LlmExeError } from "@/errors";
 // import * as replaceTemplateString from "@/utils/modules/replaceTemplateString";
 
 // jest.spyOn(replaceTemplateString, "@/utils/modules/replaceTemplateString" );
@@ -214,7 +215,6 @@ describe("llm-exe:prompt/TextPrompt", () => {
   });
 
   it("throws LlmExeError with prompt.missing_input when format() is called without arguments", () => {
-    const { LlmExeError } = require("@/errors");
     const prompt = new TextPrompt<{ name: string }>("Hello {{name}}");
     try {
       (prompt as any).format();

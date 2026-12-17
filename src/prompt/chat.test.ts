@@ -1,4 +1,5 @@
 import { BasePrompt, ChatPrompt } from "@/prompt";
+import { LlmExeError } from "@/errors";
 import { assert } from "@/utils/modules/assert";
 
 /**
@@ -790,7 +791,6 @@ describe("llm-exe:prompt/ChatPrompt", () => {
   });
 
   it("throws LlmExeError with prompt.missing_input when format() is called with null", () => {
-    const { LlmExeError } = require("@/errors");
     const prompt = new ChatPrompt<{ name: string }>("Hello {{name}}");
     try {
       (prompt as any).format(null);

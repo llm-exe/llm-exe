@@ -5,10 +5,8 @@ export function isModelKnownOpenAi(payload: { model: string }) {
   if (model.startsWith("gpt-") || model.startsWith("chatgpt-")) {
     return true;
   }
-  if (model === "o1" || model.startsWith("o1-")) {
-    return true;
-  }
-  if (model === "o3-mini") {
+  // The o-series reasoning models: o1, o3, o3-mini, o3-pro, o4-mini and so on.
+  if (/^o[1-9]\d*(-|$)/.test(model)) {
     return true;
   }
   return false;
@@ -63,7 +61,7 @@ export function guessProviderFromModel(payload: { model: string }) {
             "anthropic",
           ],
           resolution:
-            "Pass a known model prefix (gpt-, chatgpt-, o1, o3-mini, claude-, grok-, anthropic.claude-) or specify the provider explicitly.",
+            "Pass a known model prefix (gpt-, chatgpt-, o1, o3, o4, claude-, grok-, anthropic.claude-) or specify the provider explicitly.",
         },
       });
   }

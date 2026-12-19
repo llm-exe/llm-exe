@@ -45,7 +45,11 @@ Set your provider's API key in the environment (for example `OPENAI_API_KEY`), o
 
 To try llm-exe without a key, use `useLlm("openai.chat-mock.v1")`. It makes no network call. By default it replies with the fixed text `Hello world from LLM! The input was [...]` (the prompt messages as JSON), which typed parsers can't reliably parse. Pass `mockResponse` to choose the reply, so typed parsers like `json`, `number`, or `boolean` work too: `useLlm("openai.chat-mock.v1", { mockResponse: '{"a":1}' })`.
 
+The examples below use top-level `await`, which needs ESM. In a CommonJS project, wrap them in an async function: `async function main() { /* example */ } main();`.
+
 ## Overview
+
+An **executor** binds a prompt, an LLM, and a parser into one typed async function that you call with `.execute(input)`.
 
 ```ts
 import { useLlm, createChatPrompt, createParser, createLlmExecutor, defineSchema } from "llm-exe";
@@ -80,15 +84,28 @@ Every key you pass to `execute()` fills the matching `{{...}}` placeholder in th
 
 #### Prompt Helpers
 
+Prompt templates use [Handlebars](https://handlebarsjs.com/guide/) syntax. `{{#if x}}...{{else}}...{{/if}}` renders the first block only when `x` is truthy. `{{#each list}}...{{/each}}` repeats its block once per item, and `{{this}}` is the current item.
+
 ```ts
-const prompt = createChatPrompt(`
+const prompt = createChatPrompt<{
+  user: { isFirstTime: boolean };
+  topics: string[];
+}>(`
 {{#if user.isFirstTime}}
 Welcome!
 {{else}}
 Welcome back!
 {{/if}}
+Topics:
+{{#each topics}}
+- {{this}}
+{{/each}}
 `);
+
+prompt.format({ user: { isFirstTime: true }, topics: ["billing", "shipping"] });
 ```
+
+The generic (`createChatPrompt<{ ... }>`) is what type-checks the input to `format()` and `execute()`. Without it, any object is accepted: a typo like `usr` compiles and silently renders the `{{else}}` branch. TypeScript can't see typos inside the template string itself, so pass `{ validateInput: "strict" }` as the second argument to throw when the input is missing a variable the template uses. See [Prompt Validation](https://llm-exe.com/prompt/validation.html).
 
 #### Built-In Parsers
 

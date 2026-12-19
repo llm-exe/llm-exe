@@ -20,6 +20,8 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
 
   if (result?.message?.tool_calls) {
     for (const call of result.message.tool_calls) {
+      // Skip malformed entries (null, or no `function`) and keep the valid ones.
+      if (!call?.function) continue;
       out.push({
         functionId: call.id,
         type: "function_use",

@@ -7,7 +7,7 @@ import {
   parseProviderErrorGeneric,
   safeProviderString,
 } from "@/errors";
-import { safeRequestUrl } from "./redactSecrets";
+import { redactSecrets, safeRequestUrl } from "./redactSecrets";
 
 export interface ApiRequestResponse<T> {
   data: T;
@@ -62,8 +62,11 @@ export async function apiRequest<T extends Record<string, any> | null>(
   try {
     response = await fetch(url, finalOptions);
   } catch (fetchError) {
+    // fetch rejects a URL with userinfo before any network call, and its
+    // message echoes that URL, credentials included.
     /* istanbul ignore next */
-    const innerMsg = fetchError instanceof Error ? fetchError.message : "Error";
+    const innerMsg =
+      fetchError instanceof Error ? redactSecrets(fetchError.message) : "Error";
     // URL may contain credentials in the query string (Google's ?key=...,
     // AWS Sig v4 query auth, OAuth tokens). Scrub once and use this everywhere
     // the URL goes into a thrown error's message or context.

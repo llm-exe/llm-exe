@@ -659,6 +659,27 @@ describe("apiRequest", () => {
       }
     });
 
+    it("redacts URL userinfo that fetch echoes in its rejection message", async () => {
+      // Node's fetch rejects any URL with userinfo before a network call, with
+      // this message (verified on Node 24), so this is the path every
+      // credentialed URL takes there.
+      const credentialUrl = "https://admin:hunter2@api.example.com/v1";
+      fetchMock.mockRejectedValue(
+        new TypeError(
+          `Request cannot be constructed from a URL that includes credentials: ${credentialUrl}`
+        )
+      );
+      try {
+        await apiRequest(credentialUrl);
+        throw new Error("expected throw");
+      } catch (e) {
+        const err = e as LlmExeError;
+        expect(err.message).toBe(
+          "Request to https://[redacted]@api.example.com/v1 failed: Request cannot be constructed from a URL that includes credentials: https://[redacted]@api.example.com/v1"
+        );
+      }
+    });
+
     it("redacts URL userinfo in the invalid_url error context", async () => {
       try {
         await apiRequest("https://admin:hunter2@bad host/v1");

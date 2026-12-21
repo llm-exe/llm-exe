@@ -287,6 +287,34 @@ Line 3: AKIAIOSFODNN7EXAMPLE`;
       expect(out).toBe('{"x-api-key": "[redacted]"}');
     });
   });
+
+  // Debug object args and provider error bodies reach maskApiKeys directly,
+  // never safeRequestUrl, so URL userinfo inside arbitrary text must be caught
+  // here too (issue #747).
+  describe("URL userinfo inside arbitrary text", () => {
+    it("redacts userinfo in a URL inside a JSON string and keeps the next field", () => {
+      expect(
+        maskApiKeys('{"baseUrl":"https://admin:hunter2@db.internal/v1","email":"a@b.com"}')
+      ).toBe('{"baseUrl":"https://[redacted]@db.internal/v1","email":"a@b.com"}');
+    });
+
+    it("redacts userinfo in a URL inside a sentence", () => {
+      expect(maskApiKeys("connect to postgres://svc:pw@db:5432/app failed")).toBe(
+        "connect to postgres://[redacted]@db:5432/app failed"
+      );
+    });
+
+    it("leaves email addresses, mailto: links and @ in paths alone", () => {
+      const text =
+        "mail bob@example.com or mailto:bob@example.com, see https://medium.com/@bob/post";
+      expect(maskApiKeys(text)).toBe(text);
+    });
+
+    it("does not run past the end of a JSON string into a later @", () => {
+      const json = '{"url":"https://api.example.com","email":"a@b.com"}';
+      expect(maskApiKeys(json)).toBe(json);
+    });
+  });
 });
 
 describe("safeRequestUrl", () => {
@@ -354,34 +382,28 @@ describe("safeRequestUrl", () => {
   });
 
   describe("URL userinfo credentials", () => {
-    // `safeRequestUrl` redacts secret-bearing *query params* and then runs a
-    // generic `redactSecrets` pass, but it never inspects `URL.username` /
-    // `URL.password`. Credentials in the userinfo component
-    // (https://user:pass@host) therefore survive into error messages and debug
-    // logs unless the password coincidentally matches a token-shaped regex.
-    //
-    // These `it.failing` cases pin the leak: they pass while the bug exists and
-    // start failing the moment userinfo redaction lands, which forces whoever
-    // fixes it to promote them to regular `it(...)`.
+    // Credentials in the userinfo component (https://user:pass@host) are never
+    // useful in an error message or debug log, so the whole userinfo is
+    // replaced with one marker, whether or not the string parses as a URL.
     // See: https://github.com/llm-exe/llm-exe/issues/747
 
-    it.failing("redacts a basic-auth password in the userinfo component", () => {
+    it("redacts a basic-auth password in the userinfo component", () => {
       const out = safeRequestUrl("https://admin:hunter2@api.example.com/v1/chat");
       expect(out).not.toContain("hunter2");
       expect(out).toContain("api.example.com");
     });
 
-    it.failing("redacts a short userinfo password on a non-default port", () => {
+    it("redacts a short userinfo password on a non-default port", () => {
       const out = safeRequestUrl("http://svc:pw@localhost:1234/v1");
       expect(out).not.toContain(":pw@");
     });
 
-    it.failing("redacts a bare userinfo username with no password", () => {
+    it("redacts a bare userinfo username with no password", () => {
       const out = safeRequestUrl("https://sometoken@api.example.com/v1");
       expect(out).not.toContain("sometoken");
     });
 
-    it.failing(
+    it(
       "fully redacts userinfo rather than partially masking it",
       () => {
         // A token-shaped password is only *incidentally* caught by the generic
@@ -395,6 +417,47 @@ describe("safeRequestUrl", () => {
       }
     );
 
+    it("replaces username and password with a single [redacted] marker", () => {
+      expect(safeRequestUrl("https://admin:hunter2@api.example.com/v1/chat")).toBe(
+        "https://[redacted]@api.example.com/v1/chat"
+      );
+      expect(safeRequestUrl("https://:hunter2@api.example.com/v1")).toBe(
+        "https://[redacted]@api.example.com/v1"
+      );
+    });
+
+    it("redacts up to the last @ when the password contains a raw @", () => {
+      expect(safeRequestUrl("https://admin:p@ss@api.example.com/v1")).toBe(
+        "https://[redacted]@api.example.com/v1"
+      );
+    });
+
+    it("keeps the host when the username is a label word like password or token", () => {
+      // The `password:` / `token:` label pattern would otherwise redact from
+      // the colon to the end of the string, host and path included.
+      expect(safeRequestUrl("https://password:hunter2@api.example.com/v1")).toBe(
+        "https://[redacted]@api.example.com/v1"
+      );
+      expect(safeRequestUrl("https://token:hunter2@api.example.com/v1?page=2")).toBe(
+        "https://[redacted]@api.example.com/v1?page=2"
+      );
+    });
+
+    // `new URL` throws on these, so they take the redactSecrets fallback.
+    it.each([
+      ["a protocol-relative URL", "//admin:hunter2@api.example.com/v1", "//[redacted]@api.example.com/v1"],
+      ["a URL with an invalid host", "https://admin:hunter2@bad host/v1", "https://[redacted]@bad host/v1"],
+      ["a URL with a raw @ in the password and an invalid host", "https://admin:p@ss@bad host/v1", "https://[redacted]@bad host/v1"],
+      [
+        "a URL inside a log message",
+        "Request to https://admin:hunter2@api.example.com/v1 failed",
+        "Request to https://[redacted]@api.example.com/v1 failed",
+      ],
+    ])("redacts userinfo in %s that new URL cannot parse", (_label, input, expected) => {
+      expect(() => new URL(input)).toThrow();
+      expect(safeRequestUrl(input)).toBe(expected);
+    });
+
     // --- Behavior that is correct today; pinned so a userinfo fix does not
     // regress the surrounding redaction or mangle ordinary URLs. ---
 
@@ -403,17 +466,14 @@ describe("safeRequestUrl", () => {
         "https://admin:hunter2@api.example.com/v1?api_key=syntheticApiKeyValueXXX"
       );
       expect(out).not.toContain("syntheticApiKeyValueXXX");
-      expect(out).toContain("api.example.com");
+      expect(out).toBe("https://[redacted]@api.example.com/v1?api_key=[redacted]");
     });
 
-    it("partially masks a token-shaped userinfo password via redactSecrets", () => {
-      // Documents the incidental coverage that exists today: the full secret is
-      // not present, but the masking is a side effect of the token regex rather
-      // than deliberate userinfo handling.
+    it("fully redacts a long alphanumeric userinfo password the token mask also matches", () => {
       const out = safeRequestUrl(
         "https://admin:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@api.example.com/v1"
       );
-      expect(out).not.toContain("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+      expect(out).toBe("https://[redacted]@api.example.com/v1");
     });
 
     it("leaves URLs without userinfo untouched", () => {
@@ -421,6 +481,15 @@ describe("safeRequestUrl", () => {
       expect(out).toContain("https://api.example.com/v1/chat");
       expect(out).toContain("model=gpt-4");
       expect(out).not.toContain("@");
+    });
+
+    it.each([
+      "https://api.example.com/v1/chat?model=gpt-4",
+      "http://localhost:11434/api/chat",
+      "https://medium.com/@bob/post?ref=a@b.com",
+      "https://api.example.com/a//b@c",
+    ])("returns %s byte-for-byte when it has no userinfo", (url) => {
+      expect(safeRequestUrl(url)).toBe(url);
     });
   });
 });

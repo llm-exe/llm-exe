@@ -658,6 +658,43 @@ describe("apiRequest", () => {
         );
       }
     });
+
+    it("redacts URL userinfo in the invalid_url error context", async () => {
+      try {
+        await apiRequest("https://admin:hunter2@bad host/v1");
+        throw new Error("expected throw");
+      } catch (e) {
+        const err = e as LlmExeError;
+        expect(err.code).toBe("request.invalid_url");
+        expect((err.context as Record<string, unknown>).url).toBe(
+          "https://[redacted]@bad host/v1"
+        );
+      }
+    });
+
+    it("redacts URL userinfo in error.message and context.url on a non-OK response", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: "Unauthorized",
+        text: jest.fn().mockResolvedValue(""),
+        json: jest.fn(),
+        headers: new Headers(),
+      } as unknown as Response);
+
+      try {
+        await apiRequest("https://admin:hunter2@api.example.com/v1");
+        throw new Error("expected throw");
+      } catch (e) {
+        const err = e as LlmExeError;
+        expect(err.message).toBe(
+          "Request to https://[redacted]@api.example.com/v1 failed: HTTP error. Status: 401. Error Message: Unauthorized"
+        );
+        expect((err.context as Record<string, unknown>).url).toBe(
+          "https://[redacted]@api.example.com/v1"
+        );
+      }
+    });
   });
 
   describe("normalization edge cases", () => {

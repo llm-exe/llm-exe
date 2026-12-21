@@ -249,8 +249,8 @@ const sendEmail = createCallableExecutor({
   name: "send_email",
   description: "Send email via our email service",
   input: "JSON with 'to', 'subject', 'body'",
-  handler: async ({ input }) => {
-    const { to, subject, body } = JSON.parse(input);
+  // callFunction parses the JSON string, so the handler gets the object
+  handler: async ({ to, subject, body }: { to: string; subject: string; body: string }) => {
     await emailService.send({ to, subject, body }); // Real emails!
     return { result: "Email sent successfully" };
   },

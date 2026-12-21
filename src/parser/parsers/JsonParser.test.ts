@@ -630,6 +630,50 @@ describe("llm-exe:parser/JsonParser", () => {
     });
   });
 
+  // Issue #1052: the validateSchema: false opt-out does NOT guarantee the
+  // result matches FromSchema<S>. These tests pin the documented runtime
+  // behavior (see the validateSchema JSDoc in src/interfaces/parser.ts).
+  describe("issue #1052: validateSchema: false result may not match the schema type", () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: {
+        score: { type: "number" },
+        label: { type: "string", enum: ["pos", "neg"] },
+      },
+      required: ["score", "label"],
+      additionalProperties: false,
+    });
+
+    it("coerces non-numeric number values to NaN and passes out-of-enum values through", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      expect(parser.parse('{"score":"high","label":"meh"}')).toEqual({
+        score: NaN,
+        label: "meh",
+      });
+    });
+
+    it("omits missing required keys", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      expect(parser.parse('{"score":1}')).toEqual({ score: 1 });
+    });
+
+    it("turns an array root into {} for an object schema", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      expect(parser.parse("[1,2]")).toEqual({});
+    });
+
+    it("rejects all three inputs when validation is on (default)", () => {
+      const parser = new JsonParser({ schema });
+      for (const input of [
+        '{"score":"high","label":"meh"}',
+        '{"score":1}',
+        "[1,2]",
+      ]) {
+        expect(() => parser.parse(input)).toThrow(LlmExeError);
+      }
+    });
+  });
+
   describe("extract: JSON-in-string brace-walker edge cases", () => {
     it("ignores braces nested inside JSON string values (escaped quotes)", () => {
       // The string value contains escaped quotes — exercises the escape-mode

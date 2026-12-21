@@ -368,7 +368,7 @@ Options:
 | --- | --- | --- | --- |
 | `keyTransform` | `"camelCase" \| "preserve"` | `"camelCase"` | How to transform keys. `"camelCase"` converts keys like "First Name" to "firstName". `"preserve"` keeps the original key text (trimmed). |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to skip the checks: numeric strings and `"true"`/`"false"` are still converted for `number`/`integer` and `boolean` properties and defaults are applied, but a value that can't be converted stays the original string (`score: high` gives `"high"`), out-of-`enum` values pass through, a missing `required` key is left out, and unknown keys are kept unless the schema sets `additionalProperties: false` (`defineSchema` sets it on the top-level object). |
 
 ::: code-group
 
@@ -409,7 +409,7 @@ Options:
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. Use with [`defineSchema`](/parser/#defineschema) for full type inference. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default — invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default: invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required` or types). See the warning below for what the result can contain. |
 | `match` | `"exact" \| "extract"` | `"exact"` | `"exact"` parses the entire response as JSON. `"extract"` finds one JSON object or array in surrounding text. A bracketed span that isn't valid JSON is skipped whole, so nothing nested inside it is returned: `{name: "x", tags: ["a"]}` throws instead of yielding `["a"]`. |
 
 ::: warning Default is `match: "exact"`
@@ -422,6 +422,14 @@ In `"extract"` mode, a response with more than one JSON object or array (`{"a":1
 
 ::: warning
 Providing a `schema` enforces `required` fields by default. Input missing a required field throws rather than returning a partial object. Defaults are applied **after** validation, so a `default` does not satisfy a `required` field. Pass `validateSchema: false` only if you intentionally want the legacy strip-and-default behavior without `required` enforcement.
+
+With `validateSchema: false`, nothing is checked, so the result can contradict the type inferred from the schema:
+
+- A `number` or `integer` property that isn't a number or numeric string becomes `NaN`, including `null` on a nullable property. `JSON.stringify` prints `NaN` as `null`.
+- Other mistyped or out-of-`enum` values pass through unchanged. Only `"true"`/`"false"` strings on a `boolean` property are converted.
+- A missing `required` key with no `default` is left out.
+- Keys not listed in the schema's `properties` are dropped, even without `additionalProperties: false`.
+- An array root parsed against an `object` schema becomes `{}`, plus any defaults.
 :::
 
 ::: code-group

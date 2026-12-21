@@ -24,8 +24,16 @@ export interface ParserSchemaOptions<
    * `parser.schema_validation_failed` error.
    *
    * Set `validateSchema: false` to opt out into the legacy filter/default-only
-   * behavior: unknown keys are stripped and defaults applied, but `required`
-   * fields and constraints are NOT checked. Has no effect when no schema is set.
+   * behavior: defaults are applied, but `required` fields and constraints are
+   * NOT checked. Has no effect when no schema is set.
+   *
+   * With `validateSchema: false` the result is not guaranteed to match the
+   * type inferred from the schema (`FromSchema<S>`), even though the static
+   * type stays the same. A value of the wrong type or outside an `enum` can
+   * come back, and a missing `required` key with no `default` is left out.
+   * How unknown keys and mistyped values are handled differs per parser: see
+   * the parser's `parse` documentation. Only opt out if you validate the
+   * result yourself.
    *
    * @default true (when `schema` is provided)
    */

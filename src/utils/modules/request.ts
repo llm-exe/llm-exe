@@ -14,6 +14,21 @@ export interface ApiRequestResponse<T> {
   headers: Record<string, string>;
 }
 
+function scrubErrorMessage(error: Error): void {
+  const rawMessage = error.message;
+  const safeMessage = redactSecrets(rawMessage);
+  if (safeMessage === rawMessage) return;
+  try {
+    error.message = safeMessage;
+    if (typeof error.stack === "string") {
+      error.stack = error.stack.split(rawMessage).join(safeMessage);
+    }
+  } catch {
+    // A frozen error can't be scrubbed. The LlmExeError thrown in its place
+    // still carries only the redacted message and URL.
+  }
+}
+
 export function headersToRecord(headers: Headers): Record<string, string> {
   const record: Record<string, string> = {};
   headers.forEach((value, key) => {
@@ -63,7 +78,12 @@ export async function apiRequest<T extends Record<string, any> | null>(
     response = await fetch(url, finalOptions);
   } catch (fetchError) {
     // fetch rejects a URL with userinfo before any network call, and its
-    // message echoes that URL, credentials included.
+    // message echoes that URL, credentials included. The error stays
+    // reachable as `cause`, which toJSON and console.error print, so scrub it
+    // in place instead of replacing it (callers may read its code or type).
+    if (fetchError instanceof Error) {
+      scrubErrorMessage(fetchError);
+    }
     /* istanbul ignore next */
     const innerMsg =
       fetchError instanceof Error ? redactSecrets(fetchError.message) : "Error";

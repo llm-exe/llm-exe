@@ -45,7 +45,11 @@ Set your provider's API key in the environment (for example `OPENAI_API_KEY`), o
 
 To try llm-exe without a key, use `useLlm("openai.chat-mock.v1")`. It makes no network call. By default it replies with the fixed text `Hello world from LLM! The input was [...]` (the prompt messages as JSON), which typed parsers can't reliably parse. Pass `mockResponse` to choose the reply, so typed parsers like `json`, `number`, or `boolean` work too: `useLlm("openai.chat-mock.v1", { mockResponse: '{"a":1}' })`.
 
+The examples below use top-level `await`, which needs ESM. In a CommonJS project, wrap them in an async function: `async function main() { /* example */ } main();`.
+
 ## Overview
+
+An **executor** binds a prompt, an LLM, and a parser into one typed async function that you call with `.execute(input)`.
 
 ```ts
 import { useLlm, createChatPrompt, createParser, createLlmExecutor, defineSchema } from "llm-exe";

@@ -11,10 +11,24 @@ export interface NumberParserOptions {
 
 // A thousands group can't start right after "<digit>," or "10,20,300" would
 // tokenize as 10 and 20,300 instead of three list items.
+// When a unit or another dot follows a number, the pattern backtracks to a
+// shorter prefix ("2.5GB" matches "2", "1,234k" matches "1", "4.0.1" matches
+// "4.0"). Group 3 captures the cut-off ".<digit>" or ",<3 digits>" so
+// findNumericTokens can reject that prefix.
 const NUMERIC_TOKEN_PATTERN =
-  /(^|[^\w.])([+-]?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w])/g;
+  /(^|[^\w.])([+-]?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w])(?=(\.\d|,\d{3}(?!\d))?)/g;
 const EXACT_NUMERIC_PATTERN =
   /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+// A truncated token still counts toward the number of values, so
+// "took 1.5s for 3 items" stays ambiguous, but it is never returned on its own.
+function findNumericTokens(text: string): string[] {
+  const matches = Array.from(text.matchAll(NUMERIC_TOKEN_PATTERN));
+  if (matches.length === 1 && matches[0][3] !== undefined) {
+    return [];
+  }
+  return matches.map((match) => match[2]);
+}
 
 /**
  * v3 parser contract:
@@ -79,9 +93,7 @@ export class NumberParser extends BaseParser<number> {
       const trimmed = text.trim();
       if (!EXACT_NUMERIC_PATTERN.test(trimmed)) {
         // Tell "a number surrounded by other text" apart from "no number".
-        const tokenCount = Array.from(
-          text.matchAll(NUMERIC_TOKEN_PATTERN),
-        ).length;
+        const tokenCount = findNumericTokens(text).length;
         // Only suggest extract mode when it would find exactly one number.
         const resolution =
           tokenCount === 1
@@ -124,9 +136,7 @@ export class NumberParser extends BaseParser<number> {
       return value;
     }
 
-    const matches = Array.from(text.matchAll(NUMERIC_TOKEN_PATTERN)).map(
-      (match) => match[2],
-    );
+    const matches = findNumericTokens(text);
 
     if (matches.length === 0) {
       throw new LlmExeError(`No numeric value found in input.`, {

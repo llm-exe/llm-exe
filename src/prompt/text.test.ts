@@ -218,7 +218,7 @@ describe("llm-exe:prompt/TextPrompt", () => {
     const prompt = new TextPrompt<{ name: string }>("Hello {{name}}");
     try {
       (prompt as any).format();
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e: any) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect(e.code).toBe("prompt.missing_input");

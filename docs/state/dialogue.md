@@ -47,7 +47,7 @@ dialogue
 After making an LLM call, you can add the response to dialogue history automatically:
 
 ```ts
-const output = await llm.call(prompt);
+const output = await llm.call(dialogue.getHistory());
 dialogue.addFromOutput(output);
 ```
 

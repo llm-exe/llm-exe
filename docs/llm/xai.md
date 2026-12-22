@@ -72,8 +72,8 @@ To authenticate, you need to provide an xAI API Key. You can provide the API key
 Generally you pass the LLM instance off to an LLM Executor and call that. However, it is possible to interact with the LLM object directly, if you wanted.
 
 ```ts
-// call the LLM directly with a prompt
-await llm.call(prompt);
+// call the LLM directly with formatted messages, not the prompt object
+await llm.call(prompt.format({ input: "Hello" }));
 ```
 
 ## xAI-Specific Options

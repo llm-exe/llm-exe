@@ -2,7 +2,12 @@ import { useLlm } from "@/llm";
 import { createChatPrompt } from "@/prompt";
 import { createParser, createCustomParser } from "@/parser";
 import { createLlmExecutor, createLlmFunctionExecutor } from "@/executor";
-import { BaseLlCall, BaseLlmCall, ExecutorHookFunction } from "@/types";
+import {
+  BaseLlCall,
+  BaseLlmCall,
+  ExecutorHookFunction,
+  IChatMessages,
+} from "@/types";
 
 /**
  * Compile-time guarantees for the chain CLAUDE.md calls non-negotiable:
@@ -421,5 +426,30 @@ describe("per-event hook metadata", () => {
     executor.on("onComplete", onSuccess);
 
     expect(executor.hooks.onSuccess).toHaveLength(1);
+  });
+});
+
+describe("type inference: llm.call arguments (#1051)", () => {
+  const llm = useLlm("openai.chat-mock.v1", { mockResponse: "ok" });
+  const prompt = createChatPrompt<{ input: string }>("Say {{input}}");
+
+  it("rejects a prompt object passed without .format()", async () => {
+    const callLlm = () =>
+      // @ts-expect-error - pass prompt.format({...}), not the prompt object.
+      llm.call(prompt);
+    expect(typeof callLlm).toBe("function");
+  });
+
+  it("accepts formatted messages and strings", async () => {
+    const out = await llm.call(prompt.format({ input: "Hi" }));
+    expect(out.getResultText()).toBe("ok");
+    const fromString = await llm.call("Hi");
+    expect(fromString.getResultText()).toBe("ok");
+    assertType<Equal<typeof out, BaseLlmCall>>();
+  });
+
+  it("types the call parameters without any", () => {
+    type Messages = Parameters<typeof llm.call>[0];
+    assertType<Equal<Messages, string | IChatMessages>>();
   });
 });

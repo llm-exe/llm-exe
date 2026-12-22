@@ -64,7 +64,7 @@ While you'll typically pass the LLM instance to an [executor](/executor/), you c
 
 ```ts
 const llm = useLlm("openai.gpt-6-luna");
-const response = await llm.call(prompt);
+const response = await llm.call(prompt.format({ input: "Hello" }));
 console.log(response.getResultText());
 ```
 

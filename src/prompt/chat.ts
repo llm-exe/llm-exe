@@ -15,6 +15,21 @@ import { extractPromptPlaceholderToken } from "@/utils/modules/extractPromptPlac
 import { pick } from "@/utils/modules/pick";
 import { get } from "@/utils/modules/get";
 import { escape } from "@/utils/modules/escape";
+import { debug } from "@/utils/modules/debug";
+
+/**
+ * Chat history placeholders expect an array of messages. Any other value
+ * is skipped during format; report it under LLM_EXE_DEBUG so the dropped
+ * history is not silent.
+ */
+function warnIfNonArrayHistory(key: string, value: unknown) {
+  if (value === undefined || value === null || Array.isArray(value)) {
+    return;
+  }
+  debug(
+    `[llm-exe] addChatHistoryPlaceholder: value for key "${key}" is ${typeof value}, expected an array of chat messages. The placeholder was skipped.`
+  );
+}
 
 export interface ChatPrompt<I extends Record<string, any>>
   extends BasePrompt<I> {
@@ -287,6 +302,7 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
     /* istanbul ignore next */
     const { key = "", user } = data;
     const history: IChatMessages = get(replacements, key, []);
+    warnIfNonArrayHistory(key, history);
     if (history && Array.isArray(history)) {
       for (const message of history) {
         switch (message.role) {
@@ -517,6 +533,7 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
             /* istanbul ignore next */
             const { key = "", user } = data;
             const history: IChatMessages = get(replacements, key, []);
+            warnIfNonArrayHistory(key, history);
             if (history && Array.isArray(history)) {
               for (const message of history) {
                 switch (message.role) {

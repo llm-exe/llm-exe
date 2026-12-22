@@ -452,6 +452,66 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     ]);
   });
 
+  describe("addChatHistoryPlaceholder with a non-array value", () => {
+    const originalDebug = process.env.LLM_EXE_DEBUG;
+    let debugSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      process.env.LLM_EXE_DEBUG = "true";
+      debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      debugSpy.mockRestore();
+      if (originalDebug === undefined) {
+        delete process.env.LLM_EXE_DEBUG;
+      } else {
+        process.env.LLM_EXE_DEBUG = originalDebug;
+      }
+    });
+
+    it("skips the placeholder and reports it via debug (format)", () => {
+      const prompt = new ChatPrompt<{ chat: string }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      expect(prompt.format({ chat: "oops" })).toEqual([
+        { role: "system", content: "sys" },
+      ]);
+      expect(debugSpy).toHaveBeenCalledTimes(1);
+      expect(String(debugSpy.mock.calls[0][0])).toContain(
+        'value for key "chat" is string, expected an array of chat messages'
+      );
+    });
+
+    it("skips the placeholder and reports it via debug (formatAsync)", async () => {
+      const prompt = new ChatPrompt<{ chat: number }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      expect(await prompt.formatAsync({ chat: 5 })).toEqual([
+        { role: "system", content: "sys" },
+      ]);
+      expect(debugSpy).toHaveBeenCalledTimes(1);
+      expect(String(debugSpy.mock.calls[0][0])).toContain(
+        'value for key "chat" is number'
+      );
+    });
+
+    it("does not report missing or array values", async () => {
+      const prompt = new ChatPrompt<{ chat?: any }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      prompt.format({});
+      prompt.format({ chat: null });
+      await prompt.formatAsync({ chat: [] });
+      expect(debugSpy).not.toHaveBeenCalled();
+    });
+
+    it("does not log when debug is disabled", () => {
+      delete process.env.LLM_EXE_DEBUG;
+      const prompt = new ChatPrompt<{ chat: string }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      prompt.format({ chat: "oops" });
+      expect(debugSpy).not.toHaveBeenCalled();
+    });
+  });
+
   it("can add messages from addChatHistoryPlaceholder with user", () => {
     const prompt = new ChatPrompt("Hello");
 

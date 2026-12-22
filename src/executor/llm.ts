@@ -89,7 +89,8 @@ export class LlmExecutor<
   }
 
   async handler(
-    _input: PromptInput<Prompt>,
+    // Receives the formatted prompt from getHandlerInput, not the raw input.
+    _input: ReturnType<Prompt["format"]>,
     _options?: LlmExecutorExecuteOptions,
     _context?: ExecutionContext<PromptInput<Prompt>, ParserOutput<Parser>>
   ) {

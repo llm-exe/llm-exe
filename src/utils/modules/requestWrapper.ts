@@ -3,6 +3,7 @@ import {
   stateFromOptions,
 } from "@/llm/_utils.stateFromOptions";
 import {
+  GenericFunctionCall,
   LlmExecutorWithFunctionsOptions,
   Config,
   ExecutionContext,
@@ -145,7 +146,7 @@ export function apiRequestWrapper<T extends Record<string, any>, I>(
 
   async function call(
     messages: I,
-    options?: LlmExecutorWithFunctionsOptions,
+    options?: LlmExecutorWithFunctionsOptions<GenericFunctionCall>,
     context?: ExecutionContext
   ) {
     try {

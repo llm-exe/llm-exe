@@ -159,12 +159,36 @@ Callable executor failures use structured `LlmExeError` codes:
 Use `isLlmExeError` to check callable failure codes.
 
 ```ts
+import { createCallableExecutor, isLlmExeError } from "llm-exe";
+
 try {
-  await executors.callFunction("sendEmail", input);
+  // no handler, so this throws
+  createCallableExecutor({
+    name: "sendEmail",
+    description: "Send an email",
+    input: "{}",
+  });
 } catch (error) {
-  if (isLlmExeError(error, "callable.handler_not_found")) {
-    // Ask the model to choose one of the available functions.
+  if (isLlmExeError(error, "callable.invalid_handler")) {
+    console.error(error.context?.functionName); // "sendEmail"
   }
+}
+```
+
+::: warning `callFunction` does not throw
+If the function doesn't exist or its handler throws, `callFunction` resolves to the error message as a plain string, even though its declared return type is `{ result, attributes }`. A `try/catch` around it won't see the error. `validateFunctionInput` doesn't throw either: it returns `{ result: false, attributes: { error } }`.
+:::
+
+Check for a missing function with `hasFunction`, and for a failed call with `typeof`:
+
+```ts
+if (!executors.hasFunction(name)) {
+  // Ask the model to choose one of the available functions.
+}
+
+const response = await executors.callFunction(name, input);
+if (typeof response === "string") {
+  // The call failed, and `response` is the error message.
 }
 ```
 

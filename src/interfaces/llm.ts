@@ -1,4 +1,9 @@
-import { IChatMessageRole } from "./chat";
+import { IChatMessageRole, IChatMessages } from "./chat";
+import type {
+  ExecutionContext,
+  GenericFunctionCall,
+  LlmExecutorWithFunctionsOptions,
+} from "./functions";
 import { PromptType } from "./prompt";
 
 interface OutputOpenAIChatChoiceBase {
@@ -977,7 +982,17 @@ export interface BaseRequest<_T extends Record<string, any>> {
 }
 
 export interface BaseLlm<_T extends BaseLlmCall = BaseLlmCall>
-  extends BaseRequest<_T> {}
+  extends BaseRequest<_T> {
+  /**
+   * Sends already-formatted messages to the provider. Pass a string or the
+   * output of `prompt.format(...)`, not the prompt object itself.
+   */
+  call: (
+    messages: string | IChatMessages,
+    options?: LlmExecutorWithFunctionsOptions<GenericFunctionCall>,
+    context?: ExecutionContext
+  ) => Promise<_T>;
+}
 export interface BaseEmbedding<_T extends BaseEmbeddingCall = BaseEmbeddingCall>
   extends BaseRequest<_T> {}
 

@@ -1,8 +1,9 @@
 export function camelCase(input: string): string {
   if (!input) return input;
 
-  // Replace non-alphabetic and non-numeric characters (except for underscores) with space, and trim the input.
-  input = input.replace(/[^a-zA-Z0-9_]+/g, ' ').trim();
+  // Replace characters that are not letters, marks, numbers or underscores with space, and trim the input.
+  // Letters and numbers from any script count, so keys like "Größe" or "名前" are not dropped.
+  input = input.replace(/[^\p{L}\p{M}\p{N}_]+/gu, ' ').trim();
   
 
   // Split the string by whitespace and underscores, and convert the first word to lowercase.

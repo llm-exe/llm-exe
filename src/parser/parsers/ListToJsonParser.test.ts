@@ -48,6 +48,11 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const input = `First Name: John\nLast Name: Doe`
     expect(parser.parse(input)).toEqual({ firstName: "John", lastName: "Doe"})
   });
+  it('camelCases keys written in non-Latin scripts without dropping them', () => {
+    const parser = new ListToJsonParser()
+    const input = `名前: 太郎\n年齢: 30\nGröße Angabe: 180`
+    expect(parser.parse(input)).toEqual({ "名前": "太郎", "年齢": "30", "größeAngabe": "180" })
+  });
   it('preserves keys when keyTransform is "preserve"', () => {
     const parser = new ListToJsonParser({ keyTransform: "preserve" })
     const input = `First Name: John\nLast Name: Doe`

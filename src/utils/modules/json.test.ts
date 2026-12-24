@@ -51,6 +51,10 @@ describe("maybeStringifyJSON", () => {
 });
 
 describe("maybeParseJSON", () => {
+  it("should parse a fenced JSON block that has whitespace around the fences", () => {
+    expect(maybeParseJSON('\n  ```json\n{"a":1}\n```\n')).toEqual({ a: 1 });
+  });
+
   it("should parse a valid JSON string into an object", () => {
     expect(maybeParseJSON('{"a":1}')).toEqual({ a: 1 });
   });
@@ -173,13 +177,9 @@ describe("helpJsonMarkup", () => {
     expect(helpJsonMarkup(123 as any)).toBe(123);
   });
 
-  it("has a known issue with leading whitespace before code fences", () => {
-    // The function trims for pattern detection but uses original string for
-    // substring extraction, so leading spaces cause offset mismatch
-    const input = '  ```json\n{"key":"value"}\n```  ';
-    const result = helpJsonMarkup(input);
-    // Result is incorrect due to the offset bug — this documents current behavior
-    expect(result).not.toBe('{"key":"value"}');
+  it("should strip code fences surrounded by whitespace", () => {
+    expect(helpJsonMarkup('  ```json\n{"key":"value"}\n```  ')).toBe('{"key":"value"}');
+    expect(helpJsonMarkup('\n\n```json\n{"key":"value"}\n```\n')).toBe('{"key":"value"}');
   });
 
   it("should return the string if it starts with ``` but not ```json", () => {

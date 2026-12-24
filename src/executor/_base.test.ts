@@ -780,4 +780,71 @@ describe("llm-exe:executor/BaseExecutor", () => {
       expect(seen.complete.end).toEqual(seen.error.end);
     });
   });
+
+  describe("handlers that reject with a non-Error value", () => {
+    class MockExecutorThatRejectsWith extends BaseExecutor<PlainObject, string> {
+      constructor(private reason: unknown, hooks: CoreExecutorHookInput = {}) {
+        super("mock", "mock", { hooks });
+      }
+
+      async handler(_input: PlainObject): Promise<string> {
+        throw this.reason;
+      }
+    }
+
+    async function runAndCapture(reason: unknown) {
+      const onError = jest.fn();
+      const onComplete = jest.fn();
+      const executor = new MockExecutorThatRejectsWith(reason, {
+        onError,
+        onComplete,
+      });
+      const outcome = await executor.execute({}).then(
+        () => ({ rejected: false, value: undefined as unknown }),
+        (value: unknown) => ({ rejected: true, value })
+      );
+      return { outcome, onError, onComplete };
+    }
+
+    it.each([["a string", "plain string"], ["zero", 0], ["an object", { status: 500 }]])(
+      "rethrows %s unchanged and reports it to onError and onComplete",
+      async (_label, reason) => {
+        const { outcome, onError, onComplete } = await runAndCapture(reason);
+        expect(outcome).toEqual({ rejected: true, value: reason });
+        expect(outcome.value).toBe(reason);
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(onError.mock.calls[0][0].error).toBe(reason);
+        expect(onComplete).toHaveBeenCalledTimes(1);
+        expect(onComplete.mock.calls[0][0].error).toBe(reason);
+      }
+    );
+
+    it.each([null, undefined])(
+      "still fires onComplete once with an end timestamp when rejecting with %s",
+      async (reason) => {
+        const { outcome, onComplete } = await runAndCapture(reason);
+        expect(outcome.rejected).toBe(true);
+        expect(onComplete).toHaveBeenCalledTimes(1);
+        expect(typeof onComplete.mock.calls[0][0].end).toBe("number");
+      }
+    );
+
+    // Bug (#1066): execute()'s catch reads error.message without a null guard, so
+    // it throws its own TypeError. Change to it.each once the source is fixed.
+    it.failing.each([null, undefined])(
+      "rejects with the original value when it is %s",
+      async (reason) => {
+        const { outcome } = await runAndCapture(reason);
+        expect(outcome).toEqual({ rejected: true, value: reason });
+      }
+    );
+
+    it.failing.each([null, undefined])(
+      "fires onError when the handler rejects with %s",
+      async (reason) => {
+        const { onError } = await runAndCapture(reason);
+        expect(onError).toHaveBeenCalledTimes(1);
+      }
+    );
+  });
 });

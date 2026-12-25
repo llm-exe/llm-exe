@@ -72,8 +72,9 @@ jobs:
                 and (.labels | map(.name) | any(. == "breaking" or . == "needs-discussion" or . == "on-hold") | not)
               ) | .number]')
 
-          # Get issue numbers that already have an open bot PR (from title or body "closes #N" / "fixes #N")
-          claimed=$(gh pr list --repo ${{ github.repository }} --state open --author "app/llm-exe-bot" \
+          # Get issue numbers that already have an open PR from anyone (title or body "closes #N" / "fixes #N"),
+          # so the coder doesn't redo an issue a maintainer or contributor already has a PR for.
+          claimed=$(gh pr list --repo ${{ github.repository }} --state open \
             --json title,body --limit 100 \
             | jq -r '.[] | (.title + " " + .body)' \
             | { grep -oiE '(closes|fixes|resolves) #[0-9]+' || true; } \

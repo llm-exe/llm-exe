@@ -56,7 +56,7 @@ When instructing the LLM to respond with json or a format that can be parsed to 
 
 ##### `defineSchema`
 
-The `defineSchema` helper narrows a JSON Schema definition to its literal type so TypeScript can infer the exact shape of the parsed output. It also sets `additionalProperties: false` to ensure strict validation. Use it whenever you define schemas for JSON parsers.
+The `defineSchema` helper narrows a JSON Schema definition to its literal type so TypeScript can infer the exact shape of the parsed output. It also sets `additionalProperties: false` on the top level of the schema, so an unexpected top-level key fails validation. Nested objects are left as you wrote them: add `additionalProperties: false` to each one that should reject extra keys. Use it whenever you define schemas for JSON parsers.
 
 ```ts
 import { defineSchema, createParser } from "llm-exe";

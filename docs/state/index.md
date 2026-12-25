@@ -67,18 +67,45 @@ You can also create a standalone dialogue without state using `createDialogue`. 
 
 ## Saving State
 
-The `DefaultState` class implements `saveState()` with a warning log by default. To persist state, extend `DefaultState` and override it with your own save logic:
+The `DefaultState` class implements `saveState()` with a log message by default. To persist state, extend `DefaultState` and override it with your own save logic. `serialize()` returns the dialogues, context items, and attributes as a plain object, ready for `JSON.stringify` (as long as the values you stored are JSON-safe):
 
 ```ts
 import { DefaultState } from "llm-exe";
 
 class MyState extends DefaultState {
   async saveState() {
-    const data = {
-      dialogues: this.dialogues,
-      attributes: this.attributes,
-    };
-    await db.save("state", JSON.stringify(data));
+    // `db` is your own storage
+    await db.save("state", JSON.stringify(this.serialize()));
   }
 }
 ```
+
+## Restoring State
+
+Use `createStateFrom` to rebuild a state from what `serialize()` returned:
+
+```ts
+import { createState, createStateFrom, createStateItem } from "llm-exe";
+
+const state = createState();
+state.createDialogue("chat").setUserMessage("Hi");
+const userIntent = state.createContextItem(createStateItem("userIntent", "unknown"));
+userIntent.setValue("booking");
+state.setAttribute("userId", "abc-123");
+
+const saved = JSON.stringify(state.serialize());
+
+// later, for example in the next request
+const restored = createStateFrom(JSON.parse(saved));
+
+restored.getDialogue("chat").getHistory(); // [{ role: "user", content: "Hi" }]
+restored.getContextValue("userIntent");    // "booking"
+restored.attributes["userId"];             // "abc-123"
+```
+
+Calling it with nothing saved yet (`createStateFrom(undefined)`) returns an empty state.
+
+Two things to know about the restored state:
+
+- It is always a `DefaultState`. If you extended the class to add `saveState()`, the restored object doesn't have your override.
+- The original default of a context item isn't saved, so `resetValue()` on a restored item goes back to the restored value (`"booking"` above, not `"unknown"`).

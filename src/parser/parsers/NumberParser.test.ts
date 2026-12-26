@@ -204,7 +204,7 @@ describe("llm-exe:parser/NumberParser", () => {
     it("throws for multiple integers instead of guessing which one to use", () => {
       const parser = new NumberParser();
       expect(() => parser.parse("first 7 then 12 then 99")).toThrow(
-        LlmExeError
+        LlmExeError,
       );
     });
 
@@ -488,5 +488,41 @@ describe("non-finite overflow (invalid_number)", () => {
   it("underflow to zero is finite and returned, not rejected", () => {
     expect(new NumberParser().parse("1e-400")).toBe(0);
     expect(new NumberParser({ match: "exact" }).parse("1e-400")).toBe(0);
+  });
+});
+
+describe("unit-suffixed numbers (#1040)", () => {
+  it.each([
+    "3.5k",
+    "2.5GB",
+    "1.5x faster",
+    "12.75USD",
+    "4.0.1",
+    "10ms",
+    "1,234k",
+    "1,234.5k",
+    "1.5e3x",
+  ])("throws instead of returning a partial number for %p", (input) => {
+    expect(() => new NumberParser().parse(input)).toThrow(LlmExeError);
+  });
+
+  it("still parses a number separated from its unit by a space", () => {
+    expect(new NumberParser().parse("3.5 k")).toBe(3.5);
+  });
+
+  it("still parses a decimal followed by sentence punctuation", () => {
+    expect(new NumberParser().parse("The value is 3.5.")).toBe(3.5);
+    expect(new NumberParser().parse("Total: 1,234.5, done")).toBe(1234.5);
+  });
+
+  it("exact mode reports no_numeric_value (not a misleading extract hint) for unit-suffixed decimals", () => {
+    try {
+      new NumberParser({ match: "exact" }).parse("2.5GB");
+      throw new Error("expected throw");
+    } catch (e: any) {
+      expect(e).toBeInstanceOf(LlmExeError);
+      expect(e.context.reason).toBe("no_numeric_value");
+      expect(e.context.resolution).toBeUndefined();
+    }
   });
 });

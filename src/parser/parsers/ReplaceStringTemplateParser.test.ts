@@ -97,7 +97,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse(null as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");
@@ -115,7 +115,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse([] as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -129,7 +129,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse(42 as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -143,7 +143,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse("Hello {{ name }}", null as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.invalid_input");
@@ -161,7 +161,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse("Hello {{ name }}", [] as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -175,7 +175,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse("Hello {{ name }}", "Greg" as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -189,7 +189,7 @@ describe("llm-exe:parser/ReplaceStringTemplateParser", () => {
     const parser = new ReplaceStringTemplateParser();
     try {
       parser.parse("Hello {{#if name}}");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");

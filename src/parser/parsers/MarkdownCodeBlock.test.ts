@@ -26,7 +26,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     const markdown = `nothing here`;
     try {
       parser.parse(markdown)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toEqual({
@@ -49,7 +49,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     const markdown = "```ts\nx\n```\n```js\ny\n```";
     try {
       parser.parse(markdown)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toEqual({
@@ -81,7 +81,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects array input.
       parser.parse([])
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -95,7 +95,7 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects object input.
       parser.parse({})
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -120,6 +120,22 @@ describe("llm-exe:parser/MarkdownCodeBlock", () => {
     it("throws for an unclosed code block", () => {
       const parser = new MarkdownCodeBlockParser();
       expect(() => parser.parse("```ts\nno closer here")).toThrow(LlmExeError);
+    });
+
+    it("treats a four-backtick fence around a nested block as one block (#960)", () => {
+      const parser = new MarkdownCodeBlockParser();
+      expect(parser.parse("````md\n```js\nx\n```\n````")).toEqual({
+        language: "md",
+        code: "```js\nx\n```\n",
+      });
+    });
+
+    it("parses a language tag with non-word characters (#960)", () => {
+      const parser = new MarkdownCodeBlockParser();
+      expect(parser.parse("```c++\nint x = 1;\n```")).toEqual({
+        language: "c++",
+        code: "int x = 1;\n",
+      });
     });
   });
 });

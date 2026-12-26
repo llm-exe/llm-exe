@@ -1,8 +1,13 @@
 import { useLlm } from "@/llm";
 import { createChatPrompt } from "@/prompt";
 import { createParser, createCustomParser } from "@/parser";
-import { createLlmExecutor } from "@/executor";
-import { BaseLlCall, ExecutorHookFunction } from "@/types";
+import { createLlmExecutor, createLlmFunctionExecutor } from "@/executor";
+import {
+  BaseLlCall,
+  BaseLlmCall,
+  ExecutorHookFunction,
+  IChatMessages,
+} from "@/types";
 
 /**
  * Compile-time guarantees for the chain CLAUDE.md calls non-negotiable:
@@ -105,6 +110,42 @@ describe("end-to-end type inference", () => {
     expect(typeof (await asString.execute({}))).toBe("string");
   });
 
+  it("infers string when no parser is passed (#1025)", async () => {
+    const executor = createLlmExecutor({
+      llm,
+      prompt: createChatPrompt<{ input: string }>("Echo {{input}}"),
+    });
+
+    const result = await executor.execute({ input: "a" });
+
+    assertType<IsNotAny<typeof result>>();
+    assertType<Equal<typeof result, string>>();
+
+    // @ts-expect-error - default parser output is string, not an object
+    const _bad: { nope: 1 } = await executor.execute({ input: "a" });
+
+    executor.on("onSuccess", (exec) => {
+      assertType<IsNotAny<typeof exec.output>>();
+      assertType<Equal<typeof exec.output, string>>();
+    });
+
+    expect(typeof result).toBe("string");
+    expect(typeof _bad).toBe("string");
+  });
+
+  it("does not infer any for createLlmFunctionExecutor without a parser (#1025)", () => {
+    const executor = createLlmFunctionExecutor({
+      llm,
+      prompt: createChatPrompt<{ input: string }>("Echo {{input}}"),
+    });
+
+    type Result = Awaited<ReturnType<typeof executor.execute>>;
+
+    assertType<IsNotAny<Result>>();
+
+    expect(typeof executor.execute).toBe("function");
+  });
+
   it("type-checks prompt input against the prompt generic", async () => {
     const executor = createLlmExecutor({
       llm,
@@ -181,7 +222,7 @@ describe("hook registration type inference", () => {
     assertType<IsNotAny<Metadata>>();
     assertType<Equal<Metadata["input"], { text: string }>>();
     assertType<Equal<NonNullable<Metadata["output"]>, string[]>>();
-    assertType<Equal<NonNullable<Metadata["handlerOutput"]>, BaseLlCall>>();
+    assertType<Equal<NonNullable<Metadata["handlerOutput"]>, BaseLlmCall>>();
     assertType<IsNotAny<NonNullable<Metadata["handlerInput"]>>>();
 
     // The payoff from `handlerOutput` being pinned: usage is reachable with
@@ -195,6 +236,12 @@ describe("hook registration type inference", () => {
     assertType<Equal<Parameters<OnHook>[1]["name"], string>>();
 
     expect(typeof executor.on).toBe("function");
+  });
+
+  it("keeps the deprecated BaseLlCall alias equal to BaseLlmCall", () => {
+    assertType<Equal<BaseLlCall, BaseLlmCall>>();
+    assertType<IsNotAny<BaseLlCall>>();
+    expect(true).toBe(true);
   });
 
   it("uses one signature across .on(), .once() and .off()", () => {
@@ -305,7 +352,7 @@ describe("per-event hook metadata", () => {
     });
 
     await expect(executor.execute({ text: "hello" })).rejects.toThrow(
-      "parse failed"
+      "parse failed",
     );
     expect(messages).toEqual(["parse failed"]);
   });
@@ -342,7 +389,7 @@ describe("per-event hook metadata", () => {
             },
           ],
         },
-      }
+      },
     );
 
     expect(executor.hooks.onSuccess).toHaveLength(1);
@@ -379,5 +426,30 @@ describe("per-event hook metadata", () => {
     executor.on("onComplete", onSuccess);
 
     expect(executor.hooks.onSuccess).toHaveLength(1);
+  });
+});
+
+describe("type inference: llm.call arguments (#1051)", () => {
+  const llm = useLlm("openai.chat-mock.v1", { mockResponse: "ok" });
+  const prompt = createChatPrompt<{ input: string }>("Say {{input}}");
+
+  it("rejects a prompt object passed without .format()", async () => {
+    const callLlm = () =>
+      // @ts-expect-error - pass prompt.format({...}), not the prompt object.
+      llm.call(prompt);
+    expect(typeof callLlm).toBe("function");
+  });
+
+  it("accepts formatted messages and strings", async () => {
+    const out = await llm.call(prompt.format({ input: "Hi" }));
+    expect(out.getResultText()).toBe("ok");
+    const fromString = await llm.call("Hi");
+    expect(fromString.getResultText()).toBe("ok");
+    assertType<Equal<typeof out, BaseLlmCall>>();
+  });
+
+  it("types the call parameters without any", () => {
+    type Messages = Parameters<typeof llm.call>[0];
+    assertType<Equal<Messages, string | IChatMessages>>();
   });
 });

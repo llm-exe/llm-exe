@@ -67,6 +67,17 @@ The answer is 42.
 
 :::
 
+The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guessing. In the default `"extract"` mode:
+
+- No number found (`"I don't know"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`.
+- More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`): `Multiple numeric values found in input.` with `context.reason: "ambiguous_number"` and `context.matchCount`.
+
+In `"exact"` mode, any response that isn't a single bare number throws `Input is not an exact numeric value.` The reason is `"not_exact"` (with `context.matchCount`) when the response contains a number, and `"no_numeric_value"` when it doesn't. When exactly one number is surrounded by text (`"5 dollars"`), the message and `context.resolution` also suggest switching to `"extract"`.
+
+In both modes, an empty or whitespace-only response throws `No numeric value found in input.` with `context.reason: "empty_input"`.
+
+Thousands separators are understood: `"1,234"` parses to `1234`. If you expect several numbers, use [`listToArray`](#list-to-array) or [`json`](#json) instead.
+
 ## Boolean Parser
 
 `boolean`
@@ -74,7 +85,7 @@ Parses a boolean value from the LLM response. Recognizes the literals `true`/`fa
 Returns: boolean
 
 ::: warning Default is `match: "exact"`
-Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
+Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `Input is not an exact boolean value.` with `context.reason: "not_exact"`, and when extract mode would find exactly one value, the message and `context.resolution` suggest it. Single letters and digits alone (`"Step 0 failed"`) don't trigger the hint and still throw `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
 
 In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
 :::
@@ -107,7 +118,9 @@ yes
 `stringExtract`
 Use this parser to ensure the response is one of many specific strings you define. This parser does not return the LLM's actual response, but works through the `enum` you provide and looks for a match. When it finds one, it returns the `enum` value, ensuring the response is exactly as expected.
 
-Returns: string
+Returns: the union of your `enum` values (for example `"stop" | "go forward" | "turn left" | "turn right"`)
+
+The return type is inferred from the `enum` array you pass inline, so no `as const` is needed. If you pass a variable typed as `string[]`, the return type widens to `string`.
 
 > **Example Prompt:** <br>You need to reply with one of three options. Either stop, go forward, turn left, turn right.
 
@@ -135,6 +148,28 @@ Go Forward.
 ```
 
 :::
+
+**When it throws.** The parser returns exactly one enum value or throws an `LlmExeError` with code `parser.parse_failed`:
+
+| Situation | Error message | `context.reason` |
+| --- | --- | --- |
+| More than one enum value appears (for example `"stop, then turn left"`) | `Multiple enum values found in input.` | `ambiguous_enum_match` |
+| No enum value appears, or the response is empty | `No matching enum value found in input.` | `no_enum_match` / `empty_input` |
+| `enum` is empty or missing | `No enum values configured.` | `no_enum_values` |
+
+LLMs sometimes hedge ("stop, or maybe turn left"), so handle the error with `try/catch` or an `onError` hook, or tighten the prompt and use `match: "exact"`:
+
+```ts
+import { isLlmExeError } from "llm-exe";
+
+try {
+  const direction = parser.parse("stop, or maybe turn left");
+} catch (error) {
+  if (isLlmExeError(error) && error.code === "parser.parse_failed") {
+    // ask again, or fall back to a default
+  }
+}
+```
 
 ## List to Array
 
@@ -209,7 +244,9 @@ Setting Up Your Account: To set up your account, you need to...
 ## Markdown Code Block
 
 `markdownCodeBlock`
-Extracts the **first** code block from the LLM response, including the language identifier. If the response contains no code blocks, returns `{ code: "", language: "" }`. For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+Extracts the code block from the LLM response, including the language identifier. The response must contain exactly one code block: none throws `No markdown code block found.` (`context.reason: "no_code_block"`), and more than one throws `Multiple markdown code blocks found.` (`context.reason: "multiple_code_blocks"`). For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+
+Both markdown parsers read CommonMark fenced code blocks: fences of three or more backticks or tildes, with `language` set to the first word of the info string (`c++`, or `js` for `js title="a.js"`). A longer fence (four backticks) can wrap a block that itself contains a three-backtick fence. An opening fence with no closing fence throws `Malformed markdown code block.`
 Returns: `{ code: string; language: string; }`
 
 ```ts
@@ -220,7 +257,7 @@ const parser = createParser("markdownCodeBlock");
 
 ```[Output]
 {
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 }
 ```
@@ -240,7 +277,7 @@ function add(a: number, b: number){
 ## Markdown Code Blocks
 
 `markdownCodeBlocks`
-Extracts **all** code blocks from the LLM response, returning them as an array. Use this when the response may contain multiple code blocks. For extracting only the first code block, see [`markdownCodeBlock`](#markdown-code-block) above.
+Extracts **all** code blocks from the LLM response, returning them as an array in source order, or `[]` when there are none. Use this when the response may contain multiple code blocks. For a response with exactly one code block, see [`markdownCodeBlock`](#markdown-code-block) above.
 Returns: `Array<{ code: string; language: string; }>`
 
 ```ts
@@ -251,11 +288,11 @@ const parser = createParser("markdownCodeBlocks");
 
 ```[Output]
 [{
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 },
 {
-    "code": "function subtract(a: number, b: number){\nreturn a - b;\n}",
+    "code": "function subtract(a: number, b: number){\n    return a - b;\n}\n",
     "language": "typescript"
 }]
 ```
@@ -396,15 +433,15 @@ Providing a `schema` enforces `required` fields by default. Input missing a requ
 }
 ```
 
-```[Response]
-\`\`\`json
+````[Response]
+```json
 { "name": "Greg", "age": "89" }
-\`\`\`
+```
 
 or
 
-{ \"name\": \"Greg\", \"age\": \"89\" }
-```
+{ "name": "Greg", "age": "89" }
+````
 
 :::
 

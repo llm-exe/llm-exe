@@ -4,7 +4,7 @@ import {
   IChatUserMessage,
   OutputResultsText,
   OutputResult,
-  BaseLlCall,
+  BaseLlmCall,
 } from "@/types";
 import { BaseStateItem } from "./item";
 import { maybeStringifyJSON } from "@/utils";
@@ -272,13 +272,13 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
    * @param output - The LLM output result from llm.call()
    * @returns this for chaining
    */
-  addFromOutput(output: OutputResult | BaseLlCall) {
+  addFromOutput(output: OutputResult | BaseLlmCall) {
     // Handle null/undefined/non-object inputs
     if (!output || typeof output !== "object") {
       return this;
     }
     
-    // Handle both raw OutputResult and the wrapped BaseLlCall
+    // Handle both raw OutputResult and the wrapped BaseLlmCall
     const result = "getResult" in output ? output.getResult() : output;
 
     if (!result || typeof result !== "object") {

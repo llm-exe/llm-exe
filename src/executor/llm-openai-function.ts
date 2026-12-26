@@ -1,6 +1,6 @@
 import {
   BaseLlm,
-  BaseLlCall,
+  BaseLlmCall,
   PromptInput,
   ParserOutput,
   CoreExecutorExecuteOptions,
@@ -24,7 +24,7 @@ import {
 export class LlmExecutorWithFunctions<
   Llm extends BaseLlm,
   Prompt extends BasePrompt<Record<string, any>>,
-  Parser extends BaseParser,
+  Parser extends BaseParser = StringParser,
   State extends BaseState = BaseState,
 > extends LlmExecutor<Llm, Prompt, LlmFunctionParser<Parser>, State> {
   constructor(
@@ -32,7 +32,7 @@ export class LlmExecutorWithFunctions<
     options?: CoreExecutorExecuteOptions<
       PromptInput<Prompt>,
       ParserOutput<LlmFunctionParser<Parser>>,
-      BaseLlCall,
+      BaseLlmCall,
       ReturnType<Prompt["format"]>,
       LlmExecutorHooks
     >
@@ -69,7 +69,7 @@ export class LlmExecutorOpenAiFunctions<
     options?: CoreExecutorExecuteOptions<
       PromptInput<Prompt>,
       ParserOutput<LlmNativeFunctionParser<Parser>>,
-      BaseLlCall,
+      BaseLlmCall,
       ReturnType<Prompt["format"]>,
       LlmExecutorHooks
     >

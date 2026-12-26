@@ -7,6 +7,13 @@ const TOKEN_MASK_REGEX =
 // alternate auth schemes, query-string secrets). Full redaction is cleaner
 // than partial masking for these.
 const FULL_REDACTION_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  // URL userinfo (`https://user:pass@host`, or a protocol-relative
+  // `//user:pass@host`), parsed or not. First, so a `password:` or `token:`
+  // username can't make the label pattern below swallow the host. Matching up
+  // to the last `@` in the authority mirrors how URL parsers split userinfo
+  // from host; serialized URLs percent-encode every excluded character inside
+  // userinfo, so this is exact on `new URL(...).toString()` output.
+  [/(?<=^|[\s"':])\/\/[^\s/?#"<>]*@/g, "//[redacted]@"],
   // Alternate auth schemes.
   [/\b(Basic|Digest|AWS4-HMAC-SHA256)\s+[A-Za-z0-9+/=._-]+/g, "$1 [redacted]"],
   // Header- or query-style key/value pairs. Preserves the original separator
@@ -74,9 +81,10 @@ const SECRET_URL_QUERY_KEYS: ReadonlySet<string> = new Set([
 /**
  * Returns a URL string safe to embed in error messages or context. Redacts
  * known secret-bearing query params (Google's ?key=, AWS Sig v4 query auth,
- * OAuth tokens, etc.), then runs the result through `redactSecrets` so any
- * path-segment or non-query secret patterns (sk-..., Bearer ..., AKIA...)
- * also get caught.
+ * OAuth tokens, etc.), then runs the result through `redactSecrets` so URL
+ * userinfo (user:pass@) and any path-segment or non-query secret patterns
+ * (sk-..., Bearer ..., AKIA...) also get caught, whether or not the string
+ * parses as a URL.
  */
 export function safeRequestUrl(url: string): string {
   if (typeof url !== "string" || !url) return url;

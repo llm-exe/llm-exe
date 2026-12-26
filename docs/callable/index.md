@@ -81,7 +81,8 @@ executors.hasFunction("searchInternet"); // true
 // Get a function by name
 const fn = executors.getFunction("searchInternet");
 
-// Call a function by name — input is parsed from a JSON string
+// Call a function by name. A string that starts with `{` is parsed as JSON,
+// and invalid JSON is an error. Any other string is passed as { input: "<string>" }.
 const result = await executors.callFunction(
   "searchInternet",
   JSON.stringify({ query: "llm-exe docs" })
@@ -146,6 +147,8 @@ const validation = await executors.validateFunctionInput(
 // validation: { result: false, attributes: { error: "Missing 'to' field" } }
 ```
 
+`callFunction` runs `validateInput` for you before the handler. If validation fails, it returns the validation error message (here `"Missing 'to' field"`) and the handler doesn't run. Call `validateFunctionInput` yourself only when you want the validation result without running the handler.
+
 ### Callable Errors
 
 Callable executor failures use structured `LlmExeError` codes:
@@ -155,6 +158,7 @@ Callable executor failures use structured `LlmExeError` codes:
 | `callable.invalid_handler` | The callable was created without a valid function or executor handler |
 | `callable.handler_not_found` | `useExecutors` could not find a callable with the requested name |
 | `callable.validation_failed` | Callable input validation failed |
+| `callable.invalid_input` | The string input starts with `{` but is not valid JSON |
 
 Use `isLlmExeError` to check callable failure codes.
 

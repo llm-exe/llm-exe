@@ -31,6 +31,17 @@ export class ListToJsonParser<
    * split at the first colon. Duplicate keys throw because object output would
    * overwrite data.
    *
+   * With validateSchema: false, numeric strings on number/integer properties
+   * and "true"/"false" on boolean properties are still converted, and
+   * defaults are applied. Nothing is checked, so the result can contradict
+   * FromSchema<S>:
+   * - a value that can't be converted stays the original string ("score: high"
+   *   gives "high", not NaN)
+   * - out-of-enum values pass through unchanged
+   * - a missing required key with no default is left out
+   * - unknown keys are kept unless the schema sets additionalProperties: false
+   *   (defineSchema sets it on the top-level object)
+   *
    */
   parse(text: string): ParserOutput<BaseParserWithJson<S>> {
     if (typeof text !== "string") {

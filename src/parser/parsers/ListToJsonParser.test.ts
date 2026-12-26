@@ -223,6 +223,44 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const parser = new ListToJsonParser({ schema, validateSchema: false })
     expect(parser.parse(`Age: 82`)).toEqual({ name: "unknown" })
   });
+  // Issue #1052: unlike the json parser, listToJson keeps a value it can't
+  // coerce as the original string (not NaN). See ListToJsonParser.parse.
+  describe('issue #1052: validateSchema: false caveats', () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: {
+        score: { type: "number" },
+        label: { type: "string", enum: ["pos", "neg"] },
+      },
+      required: ["score", "label"],
+    });
+    it('keeps a non-numeric number value as the original string', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: high\nLabel: meh")).toEqual({ score: "high", label: "meh" })
+    });
+    it('still converts a numeric string and leaves out a missing required key', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: 1")).toEqual({ score: 1 })
+    });
+    it('keeps unknown keys when the schema does not set additionalProperties: false', () => {
+      // defineSchema always sets additionalProperties: false, so use a plain schema.
+      const openSchema = {
+        type: "object",
+        properties: { score: { type: "number" } },
+      } as const
+      const parser = new ListToJsonParser({ schema: openSchema, validateSchema: false })
+      expect(parser.parse("Score: 1\nExtra: x")).toEqual({ score: 1, extra: "x" })
+    });
+    it('drops unknown keys with a defineSchema schema', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: 1\nLabel: pos\nExtra: x")).toEqual({ score: 1, label: "pos" })
+    });
+    it('rejects the same inputs when validation is on (default)', () => {
+      const parser = new ListToJsonParser({ schema })
+      expect(() => parser.parse("Score: high\nLabel: meh")).toThrow(LlmExeError)
+      expect(() => parser.parse("Score: 1")).toThrow(LlmExeError)
+    });
+  });
   it('accepts empty values', () => {
     const parser = new ListToJsonParser()
     expect(parser.parse("Name:")).toEqual({ name: "" })

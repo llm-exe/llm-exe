@@ -49,7 +49,7 @@ Appends an assistant message to the prompt.
 Appends a system message to the prompt.
 
 `addFromHistory`
-Appends an array of existing chat history messages to the prompt.
+Appends an array of existing chat history messages to the prompt. Tool results are sent as written, so <code v-pre>{{...}}</code> inside one is not rendered. User, assistant and system messages are still rendered as templates, unless [`allowUnsafeUserTemplate: false`](/prompt/#prompt-options) turns that off for user messages.
 
 `format`
 Format the prompt for LLM. This processes the template as a handlebars template.

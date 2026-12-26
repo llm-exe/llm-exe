@@ -136,6 +136,14 @@ export abstract class BasePrompt<I extends Record<string, any>> {
   }
 
   /**
+   * Whether a message's content is rendered as a template. Subclasses that hold
+   * messages to be sent as written should override.
+   */
+  protected isTemplate(_message: IPromptChatMessages[number]): boolean {
+    return true;
+  }
+
+  /**
    * Returns the Handlebars-bearing strings that should be validated, along
    * with a location label used for error context. Subclasses with structured
    * message content (e.g. ChatPrompt) should override.
@@ -143,7 +151,11 @@ export abstract class BasePrompt<I extends Record<string, any>> {
   protected getTemplateContents(): { content: string; location: string }[] {
     return this.messages
       .map((message, index) => {
-        if (!message.content || Array.isArray(message.content)) {
+        if (
+          !message.content ||
+          Array.isArray(message.content) ||
+          !this.isTemplate(message)
+        ) {
           return null;
         }
         return {

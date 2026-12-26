@@ -117,6 +117,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).message).toEqual("instance.age is not of a type(s) number")
+      expect((e as LlmExeError).context?.reason).toBe("schema_validation_failed")
       expect((e as LlmExeError).context?.schemaErrors).toEqual([
         "instance.age is not of a type(s) number",
       ])

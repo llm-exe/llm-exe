@@ -215,10 +215,10 @@ Every workflow, every event it accepts, every cron expression, and every job-lev
 | `tests.yml` | yes, no inputs | none | `pull_request` on `main` only | none | `push` on `main` (to produce a Coveralls upload tagged for `main` so the docs-site badge renders); bypass when head branch is `bump-version-branch` |
 | `test-package.yml` | yes, no inputs | none | none | none | guarded by `gregreindel` actor check on dispatch |
 | `pack-package.yml` | yes, no inputs | none | `pull_request` `closed` on `development` (skips `bump-version-branch`) | none | none |
-| `cache-cleanup.yml` | yes, with `branch` optional input | none | `pull_request` `closed` | `published` | none |
+| `cache-cleanup.yml` | yes, with `branch` optional input | none | `pull_request` `closed`; job skips fork PRs (no secrets, read-only token) | `published` | none |
 | `update-prs-with-development.yml` | yes, no inputs | none (cron removed) | none | none | skips draft PRs |
 | `check-semantic-versioning.yml` | no | none | `pull_request` on `main` only | none | none |
-| `draft-main-pr.yml` | no | none | `pull_request` `closed` on `development` (skips `bump-version-branch` head) | `published` | none |
+| `draft-main-pr.yml` | no | none | none | `published` | `push` on `development`; runs serialized by the `release-draft-pr` concurrency group, no skip gate |
 | `create-draft-release.yml` | yes, no inputs | none | `pull_request` `closed` on `main` (only when `merged == true`) | none | none |
 | `auto-merge-main-pr.yml` | no | none | `pull_request` `ready_for_review` or `synchronize` on `main` | none | `workflow_run` on `Release / Check Semver` completion |
 | `publish-release.yml` | yes, no inputs (requires `gregreindel` actor) | none | none | `published` (must target `main`) | none |
@@ -263,7 +263,7 @@ Every system outside this repository that one or more workflows depend on at run
 | Microsoft Graph (`graph.microsoft.com/v1.0/users/<sender>/sendMail`) | `agent-digest.yml` | Client-credentials OAuth2 flow against `login.microsoftonline.com/<AZURE_TENANT_ID>/oauth2/v2.0/token` with `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, scope `https://graph.microsoft.com/.default` | Sends the weekly HTML digest to the marketing distribution list. |
 | Provider documentation sites | `scout` agent inside `agent-run.yml` | Anonymous HTTPS | Detects new and deprecated LLM models. URLs are hard-coded in `scripts/agents/prompts/scout.md`. |
 | Coveralls | `tests.yml` | `coverallsapp/github-action@v1` token resolution | Uploads coverage for the Node 24 matrix leg only. |
-| `gh` CLI extension `actions/gh-actions-cache` | `cache-cleanup.yml` | Bot token | Lists and deletes Actions cache entries by ref. |
+| `gh` CLI extension `actions/gh-actions-cache` | `cache-cleanup.yml` | Job `GITHUB_TOKEN` (`actions: write`) | Lists and deletes Actions cache entries by ref. |
 | `llm-exe/github-action@v1` Marketplace action | `test-github-action.yml` | `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` env vars | Runs a smoke test of the external llm-exe GitHub Action with a real LLM call. |
 
 ---
@@ -312,7 +312,7 @@ Minimum scopes required by `llm-exe-bot[bot]`:
 - contents: write
 - issues: write
 - pull-requests: write
-- actions: write (for cache cleanup only)
+- actions: write (to dispatch workflows, for example `docs-sync-trigger.yml` starting `docs-sync.yml`)
 - id-token: write
 - workflows: write (only if any agent edits files under `.github/workflows/`; this is generally avoided)
 - metadata: read
@@ -349,7 +349,7 @@ The minimal tree, annotated with why each path exists. A replica must reproduce 
 │   │   ├── cache-cleanup.yml             deletes Actions caches scoped to PR ref, branch ref, tag ref
 │   │   ├── update-prs-with-development.yml dispatch-only rebase of every non-draft open PR against development
 │   │   ├── check-semantic-versioning.yml  blocks PRs to main whose package.json version is not greater than latest v* tag
-│   │   ├── draft-main-pr.yml             on PR closed to development or on release published: bumps patch if package.json is behind, creates or updates a draft PR from development to main
+│   │   ├── draft-main-pr.yml             on push to development or on release published: bumps patch if package.json is behind, creates or updates a draft PR from development to main
 │   │   ├── create-draft-release.yml      on PR merged to main: wipes existing drafts and creates a fresh draft release
 │   │   ├── auto-merge-main-pr.yml        on Release / Check Semver success or PR sync: waits for checks, merges development to main with admin merge
 │   │   ├── publish-release.yml           on release published from main: npm publish (stable script for no-suffix versions, --tag $CHANNEL for any -beta.X / -rc.X / -alpha.X pre-release; refuses pre-releases with no alphabetic channel); on failure reverts release to draft and re-attaches a warning banner
@@ -797,8 +797,8 @@ This is the only place real provider keys are used. It exists so the maintainer 
 
 | Field | Value |
 |-------|-------|
-| Triggers | `pull_request` `closed`, `release` `published`, dispatch with optional `branch` input |
-| Auth | App token (cache deletion needs write to Actions) |
+| Triggers | `pull_request` `closed` (same-repo PRs only: a fork PR's run has no secrets and a read-only token), `release` `published`, dispatch with optional `branch` input |
+| Auth | Job `GITHUB_TOKEN` with `actions: write`, the only permission the workflow requests. No App token. |
 | Behavior | Resolves three refs: `pr_ref` (`refs/pull/<N>/merge` on PR events), `branch_ref` (head ref on PR, target commitish on release, input or current ref on dispatch), and `tag_ref` (`refs/tags/<tag>` on release). For each non-empty ref it lists caches with `gh actions-cache list -B <ref> -L 100`, deduplicates keys, and deletes them. The `development` branch is explicitly skipped. |
 
 ### 9.11. `update-prs-with-development.yml` - On-demand rebase nudger
@@ -821,7 +821,7 @@ This is the only place real provider keys are used. It exists so the maintainer 
 
 ### 9.13. `draft-main-pr.yml` - Maintains the development -> main PR
 
-This is the most procedural workflow in the repo. It runs on every PR closed to `development` (except the version-bump PR) and on every release published.
+This is the most procedural workflow in the repo. It runs on every push to `development` and on every release published. The version-bump merge is a push too; its run finds the version already ahead of the tag and only refreshes the draft PR. Runs are serialized by the `release-draft-pr` concurrency group. Merged PR titles go to a file in `RUNNER_TEMP`, never to `GITHUB_ENV`.
 
 ```mermaid
 flowchart LR

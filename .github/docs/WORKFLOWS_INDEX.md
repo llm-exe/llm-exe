@@ -88,7 +88,7 @@ flowchart LR
 
 | Workflow | Triggers | Purpose | Deep dive |
 |----------|----------|---------|-----------|
-| [draft-main-pr.yml](../workflows/draft-main-pr.yml) | PR closed to development + release published | Maintains the development to main draft PR; auto-bumps patch on stable versions, skips auto-bump entirely on pre-release versions (-beta.X, -rc.X, ...) | [DRAFT_MAIN_PR_DEEP_DIVE.md](DRAFT_MAIN_PR_DEEP_DIVE.md) |
+| [draft-main-pr.yml](../workflows/draft-main-pr.yml) | push to development + release published | Maintains the development to main draft PR; auto-bumps patch on stable versions, skips auto-bump entirely on pre-release versions (-beta.X, -rc.X, ...) | [DRAFT_MAIN_PR_DEEP_DIVE.md](DRAFT_MAIN_PR_DEEP_DIVE.md) |
 | [check-semantic-versioning.yml](../workflows/check-semantic-versioning.yml) | PR on main | Blocks PR if package.json version is not greater than latest tag | [CHECK_SEMVER_DEEP_DIVE.md](CHECK_SEMVER_DEEP_DIVE.md) |
 | [auto-merge-main-pr.yml](../workflows/auto-merge-main-pr.yml) | workflow_run on semver-check + PR events | Waits for checks, merges development to main with --admin | [AUTO_MERGE_MAIN_PR_DEEP_DIVE.md](AUTO_MERGE_MAIN_PR_DEEP_DIVE.md) |
 | [create-draft-release.yml](../workflows/create-draft-release.yml) | PR merged to main + dispatch | Wipes existing drafts and creates a fresh draft release with cleaned notes; marks GitHub release as `prerelease` (and skips `make_latest`) when package.json version has a -suffix | [CREATE_DRAFT_RELEASE_DEEP_DIVE.md](CREATE_DRAFT_RELEASE_DEEP_DIVE.md) |
@@ -102,7 +102,7 @@ flowchart LR
 | [tests.yml](../workflows/tests.yml) | PR on main + push to main + dispatch | Jest matrix on Node 18/20/22/24; typecheck and coverage on Node 24 | [TESTS_DEEP_DIVE.md](TESTS_DEEP_DIVE.md) |
 | [test-package.yml](../workflows/test-package.yml) | Dispatch only (gregreindel) | Runs examples/ against a packed tarball with real provider keys | [TEST_PACKAGE_DEEP_DIVE.md](TEST_PACKAGE_DEEP_DIVE.md) |
 | [pack-package.yml](../workflows/pack-package.yml) | PR closed to development + dispatch | Build + npm pack, uploads .tgz artifact (30-day retention) | [PACK_PACKAGE_DEEP_DIVE.md](PACK_PACKAGE_DEEP_DIVE.md) |
-| [cache-cleanup.yml](../workflows/cache-cleanup.yml) | PR closed + release published + dispatch | Deletes Actions caches scoped to the closed PR or release ref | [CACHE_CLEANUP_DEEP_DIVE.md](CACHE_CLEANUP_DEEP_DIVE.md) |
+| [cache-cleanup.yml](../workflows/cache-cleanup.yml) | PR closed (same-repo only) + release published + dispatch | Deletes Actions caches scoped to the closed PR or release ref | [CACHE_CLEANUP_DEEP_DIVE.md](CACHE_CLEANUP_DEEP_DIVE.md) |
 | [update-prs-with-development.yml](../workflows/update-prs-with-development.yml) | Dispatch only | Rebases every non-draft open PR targeting development | [UPDATE_PRS_DEEP_DIVE.md](UPDATE_PRS_DEEP_DIVE.md) |
 | [test-github-action.yml](../workflows/test-github-action.yml) | Dispatch only | Smoke-tests the external llm-exe/github-action with a real LLM call | [TEST_GITHUB_ACTION_DEEP_DIVE.md](TEST_GITHUB_ACTION_DEEP_DIVE.md) |
 | [a11y-docs.yml](../workflows/a11y-docs.yml) | PR on docs paths + dispatch | Pa11y accessibility scan against the built VitePress docs site | [A11Y_DOCS_DEEP_DIVE.md](A11Y_DOCS_DEEP_DIVE.md) |

@@ -66,7 +66,7 @@
     "handlebars": "4.7.10",
     "json-schema-to-ts": "3.1.1",
     "jsonschema": "1.5.0",
-    "uuid": "10.0.0"
+    "uuid": "^11.1.1"
   },
   "devDependencies": {
     "@tsconfig/recommended": "1.0.8",

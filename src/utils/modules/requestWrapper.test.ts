@@ -283,6 +283,30 @@ describe("apiRequestWrapper", () => {
     expect(mockHandler.mock.calls[0][1]).not.toBe(mockMessages);
   });
 
+  describe("retry predicate with non-Error rejections", () => {
+    async function getRetryPredicate() {
+      asyncCallWithTimeoutMock.mockResolvedValue("result");
+      backOffMock.mockClear().mockImplementation(async (fn) => fn());
+      await setupAPIRequestWrapper(["Do Not Retry"]).call(mockMessages);
+      return backOffMock.mock.calls[0][1]!.retry!;
+    }
+
+    it("retries when the handler rejects with a string", async () => {
+      const retry = await getRetryPredicate();
+      await expect(retry("Do Not Retry", 1)).resolves.toBe(true);
+    });
+
+    // Bug (#1066): the predicate reads _error.message without a null guard, so it
+    // throws a TypeError and the call is never retried. Change to it.each once fixed.
+    it.failing.each([null, undefined])(
+      "retries when the handler rejects with %s",
+      async (reason) => {
+        const retry = await getRetryPredicate();
+        await expect(retry(reason, 1)).resolves.toBe(true);
+      }
+    );
+  });
+
   it("preserves option provenance when cloning state before freezing", async () => {
     const providedOptionKeys = new Set(["maxTokens"]);
     const callerState = {

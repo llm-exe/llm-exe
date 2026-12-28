@@ -439,3 +439,110 @@ describe("llm-exe:callable/useExecutors", () => {
     });
   });
 });
+
+describe("llm-exe:callable/callFunction input parsing and validation (#1042)", () => {
+  const makeAdd = (
+    validateInput?: (i: { a: number; b: number }) => {
+      result: boolean;
+      attributes: Record<string, any>;
+    }
+  ) => {
+    const handler = jest.fn(async (i: { a: number; b: number }) => i.a + i.b);
+    const fn = new CallableExecutor<{ a: number; b: number }, number>({
+      name: "add",
+      description: "Adds two numbers",
+      input: "JSON object with a and b",
+      handler,
+      validateInput,
+    });
+    return { executors: useExecutors([fn]), handler };
+  };
+
+  it("parses a JSON object string before calling the handler", async () => {
+    const { executors, handler } = makeAdd();
+    const result = await executors.callFunction(
+      "add",
+      JSON.stringify({ a: 1, b: 2 })
+    );
+    expect(result).toEqual({ result: 3, attributes: {} });
+    expect(handler.mock.calls[0][0]).toEqual({ a: 1, b: 2 });
+  });
+
+  it("parses JSON with surrounding whitespace", async () => {
+    const { executors } = makeAdd();
+    const result = await executors.callFunction("add", '  {"a":2,"b":5}\n');
+    expect(result).toEqual({ result: 7, attributes: {} });
+  });
+
+  it("returns a clear error for invalid JSON and does not call the handler", async () => {
+    const { executors, handler } = makeAdd();
+    const result = await executors.callFunction("add", '{"a":1,');
+    expect(typeof result).toBe("string");
+    expect(result).toContain("[invalid input]");
+    expect(result).toContain("not valid JSON");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("keeps wrapping non-JSON plain text as { input }", async () => {
+    const handler = jest.fn(async (i: { input: string }) => i.input);
+    const fn = new CallableExecutor<{ input: string }, string>({
+      name: "echo",
+      description: "Echo",
+      input: "text",
+      handler,
+    });
+    const result = await useExecutors([fn]).callFunction("echo", "Hello");
+    expect(result).toEqual({ result: "Hello", attributes: {} });
+    expect(handler.mock.calls[0][0]).toEqual({ input: "Hello" });
+  });
+
+  it("runs validateInput and rejects invalid input without calling the handler", async () => {
+    const { executors, handler } = makeAdd((i) =>
+      typeof i.a === "number" && typeof i.b === "number"
+        ? { result: true, attributes: {} }
+        : { result: false, attributes: { error: "a and b must be numbers" } }
+    );
+    const result = await executors.callFunction(
+      "add",
+      JSON.stringify({ a: "x", b: 2 })
+    );
+    expect(result).toEqual("a and b must be numbers");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("runs validateInput and calls the handler when input is valid", async () => {
+    const validate = jest.fn((_i: { a: number; b: number }) => ({
+      result: true,
+      attributes: {},
+    }));
+    const { executors, handler } = makeAdd(validate);
+    const result = await executors.callFunction(
+      "add",
+      JSON.stringify({ a: 4, b: 5 })
+    );
+    expect(result).toEqual({ result: 9, attributes: {} });
+    expect(validate).toHaveBeenCalledWith({ a: 4, b: 5 }, expect.anything());
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("validateFunctionInput parses JSON string input", async () => {
+    const validate = jest.fn((i: { a: number; b: number }) => ({
+      result: typeof i.a === "number",
+      attributes: {},
+    }));
+    const { executors } = makeAdd(validate);
+    const result = await executors.validateFunctionInput(
+      "add",
+      JSON.stringify({ a: 1, b: 2 })
+    );
+    expect(result).toEqual({ result: true, attributes: {} });
+    expect(validate).toHaveBeenCalledWith({ a: 1, b: 2 }, expect.anything());
+  });
+
+  it("validateFunctionInput returns an error for invalid JSON", async () => {
+    const { executors } = makeAdd(() => ({ result: true, attributes: {} }));
+    const result = await executors.validateFunctionInput("add", "{not json");
+    expect(result.result).toBe(false);
+    expect(result.attributes.error).toContain("not valid JSON");
+  });
+});

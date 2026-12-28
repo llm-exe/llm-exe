@@ -213,7 +213,7 @@ flowchart LR
 
     A["src/index.ts\n(entry)"]:::in
     A --> B["tsup\nformat cjs,esm\n--dts --clean"]:::step
-    B --> C["--external list\n(deps that consumers install\non their own)"]:::ext
+    B --> C["--external list\n(also in dependencies,\ninstalled by npm)"]:::ext
     C --> C1["jsonschema"]:::ext
     C --> C2["json-schema-to-ts"]:::ext
     C --> C3["exponential-backoff"]:::ext

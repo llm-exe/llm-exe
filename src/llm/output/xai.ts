@@ -6,7 +6,7 @@ import {
   Config,
 } from "@/types";
 import { formatOptions } from "./_util";
-import { maybeParseJSON } from "@/utils";
+import { parseToolArguments } from "./_utils/parseToolArguments";
 
 function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
   const out: OutputResultContent[] = [];
@@ -24,7 +24,7 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
         functionId: call.id,
         type: "function_use",
         name: call.function.name,
-        input: maybeParseJSON(call.function.arguments),
+        input: parseToolArguments(call.function.arguments),
       });
     }
   }

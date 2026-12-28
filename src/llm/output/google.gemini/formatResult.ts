@@ -6,12 +6,13 @@ export function formatResult(
   result: OutputGoogleGeminiChatChoice,
   id?: string
 ): OutputResultContent[] {
-  const { parts = [] } = result?.content || {};
+  // `?? []` also covers `parts: null`; a destructuring default only covers undefined.
+  const parts = result?.content?.parts ?? [];
 
   const out: OutputResultContent[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    if (typeof part.text === "string") {
+    if (typeof part?.text === "string") {
       out.push({
         type: "text",
         text: part.text,

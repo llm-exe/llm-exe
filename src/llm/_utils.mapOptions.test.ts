@@ -50,6 +50,7 @@ describe("mapOptions", () => {
       options,
       input,
       config,
+      undefined,
       undefined
     );
   });

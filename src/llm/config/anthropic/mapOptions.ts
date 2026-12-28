@@ -32,17 +32,32 @@ export const anthropicFunctionCall = (
   currentInput?: Record<string, any>,
   config?: Config,
   model?: string,
+  extraBody?: Record<string, unknown>,
 ): Record<string, any> => {
   // Anthropic handles "none" by clearing the functions array.
   if (call === "none") return { _clearFunctions: true };
 
-  const canonical = canonicalAnthropicModel(model ?? currentInput?.model ?? "");
+  const hasRawField = (key: string): boolean =>
+    !!extraBody && Object.prototype.propertyIsEnumerable.call(extraBody, key);
+
+  // Direct requests select the model in the final body. Bedrock uses the URL
+  // model instead, and raw body fields cannot change that selection.
+  const effectiveModel =
+    config?.provider === "anthropic.chat" &&
+    hasRawField("model") &&
+    typeof extraBody?.model === "string"
+      ? extraBody.model
+      : model ?? currentInput?.model ?? "";
+  const canonical = canonicalAnthropicModel(effectiveModel);
+  // Explicit raw fields override mapped fields. Leave raw tool_choice values
+  // to the caller and validate only the choice produced by this mapper.
+  const overridesToolChoice = hasRawField("tool_choice");
   // Match documented model versions, including dated and Bedrock version suffixes.
   const rejectsForcedTools =
     /^claude-(?:(?:opus|sonnet)-5-[56]|(?:fable|mythos)-5-[12])(?:$|[-:])/.test(
       canonical,
     );
-  if (isForcedToolChoice(call) && rejectsForcedTools) {
+  if (!overridesToolChoice && isForcedToolChoice(call) && rejectsForcedTools) {
     throw new LlmExeError(
       `A forced tool_choice ("any" or a named tool) is not supported by ${canonical}. Use functionCall "auto" (or "none") instead.`,
       {

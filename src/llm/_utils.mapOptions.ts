@@ -4,7 +4,8 @@ export function mapOptions(
   input: Record<string, any>,
   options: LlmExecutorWithFunctionsOptions<any> | undefined,
   config: Config,
-  model?: string
+  model?: string,
+  extraBody?: Record<string, unknown>
 ): Record<string, any> {
   if (!config?.mapOptions || !options) {
     return input;
@@ -21,7 +22,8 @@ export function mapOptions(
       options,
       result,
       config,
-      model
+      model,
+      extraBody
     );
 
     if (mapping._clearFunctions) {

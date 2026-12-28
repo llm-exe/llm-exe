@@ -132,7 +132,7 @@ flowchart LR
         M2["cache-cleanup: 548 lines, 12"]:::md
         M3["create-draft-release: 496 lines, 11"]:::md
         M4["personas-run: 764 lines, 12"]:::md
-        M5["publish-release: 603 lines, 12"]:::md
+        M5["publish-release: 620 lines, 12"]:::md
         M6["test-package: 551 lines, 11"]:::md
     end
 
@@ -143,12 +143,12 @@ flowchart LR
         L4["deploy-docs: 581 lines, 13"]:::lg
         L5["bot-respond: 603 lines, 13"]:::lg
         L6["agent-digest: 591 lines, 13"]:::lg
-        L7["auto-merge-main-pr: 567 lines, 13"]:::lg
+        L7["auto-merge-main-pr: 568 lines, 13"]:::lg
         L8["vitals: 454 lines, 14"]:::lg
     end
 
     subgraph XL["16 diagrams"]
-        X1["docs-sync: 640 lines, 16"]:::xl
+        X1["docs-sync: 655 lines, 16"]:::xl
     end
 ```
 

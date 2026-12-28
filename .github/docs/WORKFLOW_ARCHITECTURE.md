@@ -677,7 +677,7 @@ Three jobs: `gate`, `find-issues`, `run-coder` (matrix).
 `find-issues` job filters using `gh issue list ... --json number,labels` plus `jq`. The selection rule, in plain English:
 
 1. Candidate issues are those with at least one label in `{bug, enhancement, agent-ok}` and no label in `{breaking, needs-discussion, on-hold}`.
-2. Compute a `claimed` set by scanning open bot PRs for `closes #N`, `fixes #N`, or `resolves #N` (case-insensitive) in title or body.
+2. Compute a `claimed` set by scanning all open PRs, from any author, for `closes #N`, `fixes #N`, or `resolves #N` (case-insensitive) in title or body.
 3. Subtract `claimed` from candidates.
 4. Cap at 5 issues.
 

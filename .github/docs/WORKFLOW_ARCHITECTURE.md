@@ -238,6 +238,7 @@ Every workflow, every event it accepts, every cron expression, and every job-lev
 | `check-semantic-versioning.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
 | `tests.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
 | `test-package.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
+| `draft-main-pr.yml` | `release-draft-pr` | false |
 | `docs-sync.yml` | `docs-sync` | false |
 | `docs-sync-trigger.yml` | `docs-sync-trigger` | false |
 | `vitals.yml` | `vitals` | true |

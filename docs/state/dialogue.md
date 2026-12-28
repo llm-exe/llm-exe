@@ -1,6 +1,6 @@
 ---
 title: "Manage Chat History and Conversation State in TypeScript | llm-exe"
-description: "Use the Dialogue class to manage chat history for multi-turn LLM conversations in TypeScript. Add messages, load history, and capture LLM output automatically."
+description: "Use the Dialogue class to manage chat history for multi-turn LLM conversations in TypeScript. Add messages, load history, and append LLM replies."
 ---
 
 # Dialogue
@@ -40,15 +40,23 @@ dialogue
 | `setHistory(messages)` | Load an array of messages into the dialogue. |
 | `getHistory()` | Get a copy of all messages as an `IChatMessages` array. Pushing to the copy doesn't change the dialogue. |
 | `resetValue()` | Clear the history back to empty, for example between requests when one dialogue is reused. |
-| `addFromOutput(output)` | Add messages from an LLM `OutputResult` or `BaseLlCall`. |
+| `addFromOutput(output)` | Add the reply (text and tool calls) from an LLM `OutputResult` or `BaseLlmCall`. Doesn't add the user message. |
 
 ## Adding LLM output directly
 
-After making an LLM call, you can add the response to dialogue history automatically:
+`addFromOutput` appends the LLM's reply to the history. It only adds the reply, so add the user message yourself before each call:
 
 ```ts
+dialogue.setUserMessage("What is TypeScript?");
+
 const output = await llm.call(dialogue.getHistory());
 dialogue.addFromOutput(output);
+
+// history is now:
+// [
+//   { role: "user", content: "What is TypeScript?" },
+//   { role: "assistant", content: "..." },
+// ]
 ```
 
 This handles both text responses and tool/function calls, adding them in the order they were returned.

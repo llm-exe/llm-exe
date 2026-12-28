@@ -71,6 +71,7 @@ The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guess
 
 - No number found (`"I don't know"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`.
 - More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`): `Multiple numeric values found in input.` with `context.reason: "ambiguous_number"` and `context.matchCount`.
+- The only number has a unit or another dot attached (`"2.5GB"`, `"10ms"`, `"4.0.1"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`. The parser never returns part of the number, such as `2` for `"2.5GB"`. A unit after a space (`"2.5 GB"`) parses normally.
 
 In `"exact"` mode, any response that isn't a single bare number throws `Input is not an exact numeric value.` The reason is `"not_exact"` (with `context.matchCount`) when the response contains a number, and `"no_numeric_value"` when it doesn't. When exactly one number is surrounded by text (`"5 dollars"`), the message and `context.resolution` also suggest switching to `"extract"`.
 
@@ -87,7 +88,7 @@ Returns: boolean
 ::: warning Default is `match: "exact"`
 Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `Input is not an exact boolean value.` with `context.reason: "not_exact"`, and when extract mode would find exactly one value, the message and `context.resolution` suggest it. Single letters and digits alone (`"Step 0 failed"`) don't trigger the hint and still throw `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
 
-In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
+In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. A letter or digit joined to a word by a hyphen, slash, apostrophe or `.` is part of that word, so `"n/a"`, `"y-axis"` and `"1.5"` contain no token. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
 :::
 
 ```ts
@@ -368,7 +369,7 @@ Options:
 | --- | --- | --- | --- |
 | `keyTransform` | `"camelCase" \| "preserve"` | `"camelCase"` | How to transform keys. `"camelCase"` converts keys like "First Name" to "firstName". `"preserve"` keeps the original key text (trimmed). |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to skip the checks: numeric strings and `"true"`/`"false"` are still converted for `number`/`integer` and `boolean` properties and defaults are applied, but a value that can't be converted stays the original string (`score: high` gives `"high"`), out-of-`enum` values pass through, a missing `required` key is left out, and unknown keys are kept unless the schema sets `additionalProperties: false` (`defineSchema` sets it on the top-level object). |
 
 ::: code-group
 
@@ -409,7 +410,7 @@ Options:
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. Use with [`defineSchema`](/parser/#defineschema) for full type inference. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default — invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default: invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required` or types). See the warning below for what the result can contain. |
 | `match` | `"exact" \| "extract"` | `"exact"` | `"exact"` parses the entire response as JSON. `"extract"` finds one JSON object or array in surrounding text. A bracketed span that isn't valid JSON is skipped whole, so nothing nested inside it is returned: `{name: "x", tags: ["a"]}` throws instead of yielding `["a"]`. |
 
 ::: warning Default is `match: "exact"`
@@ -422,6 +423,14 @@ In `"extract"` mode, a response with more than one JSON object or array (`{"a":1
 
 ::: warning
 Providing a `schema` enforces `required` fields by default. Input missing a required field throws rather than returning a partial object. Defaults are applied **after** validation, so a `default` does not satisfy a `required` field. Pass `validateSchema: false` only if you intentionally want the legacy strip-and-default behavior without `required` enforcement.
+
+With `validateSchema: false`, nothing is checked, so the result can contradict the type inferred from the schema:
+
+- A `number` or `integer` property that isn't a number or numeric string becomes `NaN`, including `null` on a nullable property. `JSON.stringify` prints `NaN` as `null`.
+- Other mistyped or out-of-`enum` values pass through unchanged. Only `"true"`/`"false"` strings on a `boolean` property are converted.
+- A missing `required` key with no `default` is left out.
+- Keys not listed in the schema's `properties` are dropped, even without `additionalProperties: false`.
+- An array root parsed against an `object` schema becomes `{}`, plus any defaults.
 :::
 
 ::: code-group

@@ -1,4 +1,3 @@
-import { BaseLlmOutput } from "@/llm/output/base";
 import { OutputMetaLlama3Chat } from "@/llm/output/llama";
 
 describe("llm-exe:output/OutputMetaLlama3Chat", () => {
@@ -227,16 +226,20 @@ describe("llm-exe:output/OutputMetaLlama3Chat", () => {
       expect(output.content).toEqual([{ type: "text", text: "hi" }]);
     });
 
-    it("keeps a single text block when generation is missing, and BaseLlmOutput reads it as empty text", () => {
-      const output = OutputMetaLlama3Chat({ stop_reason: "stop" } as any);
-      expect(output.content).toHaveLength(1);
-      expect(output.content[0].type).toBe("text");
-      expect(output.content[0].text).toBeUndefined();
-      expect(BaseLlmOutput(output).getResultText()).toBe("");
+    it("throws when generation is missing", () => {
+      expect(() =>
+        OutputMetaLlama3Chat({ stop_reason: "stop" } as any)
+      ).toThrow(
+        expect.objectContaining({ code: "llm.invalid_response_shape" })
+      );
     });
 
-    it("throws a TypeError when the response body itself is null (current behavior)", () => {
-      expect(() => OutputMetaLlama3Chat(null as any)).toThrow(TypeError);
+    it("throws when the response body itself is null", () => {
+      expect(() =>
+        OutputMetaLlama3Chat(null as any)
+      ).toThrow(
+        expect.objectContaining({ code: "llm.invalid_response_shape" })
+      );
     });
   });
 });

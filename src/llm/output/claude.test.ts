@@ -103,18 +103,12 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
     expect(output.content).toEqual([]);
   });
 
-  it("handles undefined content", () => {
-    const mockWithoutContent = {
-      id: "test-id",
-      model: "claude-3",
-      stop_reason: "stop",
-      usage: {
-        input_tokens: 10,
-        output_tokens: 20,
-      },
-    };
-    const output = OutputAnthropicClaude3Chat(mockWithoutContent as any);
-    expect(output.content).toEqual([]);
+  it("throws when content is missing", () => {
+    expect(() =>
+      OutputAnthropicClaude3Chat({ ...mock, content: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("uses default model name when model is undefined and no config", () => {
@@ -223,10 +217,12 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
       ]);
     });
 
-    it("treats null content as empty content", () => {
-      expect(
-        OutputAnthropicClaude3Chat({ ...mock, content: null } as any).content,
-      ).toEqual([]);
+    it("throws when content is null", () => {
+      expect(() =>
+        OutputAnthropicClaude3Chat({ ...mock, content: null } as any)
+      ).toThrow(
+        expect.objectContaining({ code: "llm.invalid_response_shape" })
+      );
     });
 
     it("keeps empty-string text blocks rather than dropping them", () => {

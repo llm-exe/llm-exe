@@ -1,5 +1,6 @@
 import { Config, MetaLlama2Response, OutputResultsText } from "@/types";
 import { uuid } from "@/utils/modules/uuid";
+import { assertResponseShape } from "@/llm/output/_utils/assertResponseShape";
 import { getBedrockTokenCounts } from "@/llm/output/_utils/getBedrockTokenCounts";
 
 export function OutputMetaLlama3Chat(
@@ -7,6 +8,13 @@ export function OutputMetaLlama3Chat(
   _config?: Config<any>,
   headers?: Record<string, string>
 ) {
+  // An empty generation string is a legitimate completion.
+  assertResponseShape(typeof result?.generation === "string", result, {
+    operation: "OutputMetaLlama3Chat",
+    provider: _config?.provider ?? "amazon:meta.chat",
+    expected: "a generation string",
+  });
+
   const id = uuid();
   const name = _config?.options?.model?.default || "meta";
   const created = new Date().getTime();

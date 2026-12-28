@@ -138,26 +138,20 @@ describe("llm-exe:output/OutputDeepSeekChat", () => {
     expect(output.name).toBe("deepseek-from-config");
   });
 
-  it("handles missing choices array", () => {
-    const mockWithoutChoices = {
-      ...mock,
-      choices: undefined,
-    };
-    const output = OutputDeepSeekChat(mockWithoutChoices as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputDeepSeekChat({ ...mock, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
-  it("handles empty choices array", () => {
-    const mockWithEmptyChoices = {
-      ...mock,
-      choices: [],
-    };
-    const output = OutputDeepSeekChat(mockWithEmptyChoices as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputDeepSeekChat({ ...mock, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   describe("alternate choices via BaseLlmOutput accessors", () => {
@@ -260,12 +254,6 @@ describe("OutputDeepSeekChat null entries inside choices and tool_calls (#1017)"
     const out = OutputDeepSeekChat({ ...base, choices: [null] } as any);
     expect(out.content).toEqual([]);
     expect(out.stopReason).toBeUndefined();
-  });
-
-  it("returns empty content and options when choices is missing", () => {
-    const out = OutputDeepSeekChat({ ...base } as any);
-    expect(out.content).toEqual([]);
-    expect(out.options).toEqual([]);
   });
 
   it("keeps a null alternate choice as an empty option", () => {

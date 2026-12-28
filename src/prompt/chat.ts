@@ -334,6 +334,7 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
               role: "function",
               name: message.name,
               content: message.content,
+              ...("id" in message ? { id: message.id } : {}),
             });
             break;
           case "system":
@@ -565,6 +566,7 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
                       role: "function",
                       name: message.name,
                       content: message.content,
+                      ...("id" in message ? { id: message.id } : {}),
                     });
                     break;
                   case "system":

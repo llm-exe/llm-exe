@@ -116,26 +116,37 @@ describe("llm-exe:output/OutputGoogleGeminiChat", () => {
     expect(output.name).toBe("gemini-from-config");
   });
 
-  it("handles missing candidates array", () => {
-    const mockWithoutCandidates = {
-      ...mock,
-      candidates: undefined,
-    };
-    const output = OutputGoogleGeminiChat(mockWithoutCandidates as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when candidates is missing", () => {
+    expect(() =>
+      OutputGoogleGeminiChat({ ...mock, candidates: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
-  it("handles empty candidates array", () => {
-    const mockWithEmptyCandidates = {
+  it("throws on an empty candidates array", () => {
+    expect(() =>
+      OutputGoogleGeminiChat({ ...mock, candidates: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
+  });
+
+  it("names the block reason when the prompt was blocked", () => {
+    expect(() =>
+      OutputGoogleGeminiChat({
+        promptFeedback: { blockReason: "SAFETY" },
+      } as any)
+    ).toThrow("Prompt was blocked: SAFETY");
+  });
+
+  it("keeps a candidate that has a finishReason but no content", () => {
+    const output = OutputGoogleGeminiChat({
       ...mock,
-      candidates: [],
-    };
-    const output = OutputGoogleGeminiChat(mockWithEmptyCandidates as any);
+      candidates: [{ finishReason: "MAX_TOKENS" }],
+    } as any);
     expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+    expect(output.stopReason).toBe("max_tokens");
   });
 
   describe("alternate candidates via BaseLlmOutput accessors", () => {

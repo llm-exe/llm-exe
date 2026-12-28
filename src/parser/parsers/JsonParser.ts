@@ -236,6 +236,18 @@ export class JsonParser<
    * Schema validation is on by default when a schema is provided unless
    * validateSchema: false is explicitly set.
    *
+   * With validateSchema: false, keys not listed in the schema's properties are
+   * dropped (even without additionalProperties: false), "true"/"false" strings
+   * on boolean properties become booleans, and defaults are applied. Nothing
+   * is checked, so the result can contradict FromSchema<S>:
+   * - a number/integer property that isn't a number or numeric string becomes
+   *   NaN, including null on a nullable property (JSON.stringify prints NaN as
+   *   null)
+   * - other mistyped or out-of-enum values pass through unchanged
+   * - a missing required key with no default is left out
+   * - an array root parsed against an object schema becomes {} plus any
+   *   defaults
+   *
    */
   parse(
     text: JsonParserInput,

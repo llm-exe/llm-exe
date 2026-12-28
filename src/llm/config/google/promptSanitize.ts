@@ -37,7 +37,7 @@ function mergeConsecutiveSameRole(
  * Gemini rejects a request when the first function call of a step has no
  * thought signature. Google documents this value for calls that never had one,
  * such as history written by hand or saved from another provider.
- * https://ai.google.dev/gemini-api/docs/thought-signatures
+ * https://aistudio.google.com/docs/thought-signatures?generate-content=true
  */
 const PLACEHOLDER_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
 

@@ -8,7 +8,7 @@ import { IChatMessages, OutputResultsFunction } from "@/types";
 // Gemini signs the first functionCall of each step and rejects the next
 // request (HTTP 400) when that call comes back without its signature. Google
 // documents this value for calls that never had one:
-// https://ai.google.dev/gemini-api/docs/thought-signatures
+// https://aistudio.google.com/docs/thought-signatures?generate-content=true
 const PLACEHOLDER = "skip_thought_signature_validator";
 
 const lookup = (id: string) => ({ name: "lookup_box", args: { id } });

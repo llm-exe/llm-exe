@@ -71,6 +71,7 @@ The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guess
 
 - No number found (`"I don't know"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`.
 - More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`): `Multiple numeric values found in input.` with `context.reason: "ambiguous_number"` and `context.matchCount`.
+- The only number has a unit or another dot attached (`"2.5GB"`, `"10ms"`, `"4.0.1"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`. The parser never returns part of the number, such as `2` for `"2.5GB"`. A unit after a space (`"2.5 GB"`) parses normally.
 
 In `"exact"` mode, any response that isn't a single bare number throws `Input is not an exact numeric value.` The reason is `"not_exact"` (with `context.matchCount`) when the response contains a number, and `"no_numeric_value"` when it doesn't. When exactly one number is surrounded by text (`"5 dollars"`), the message and `context.resolution` also suggest switching to `"extract"`.
 

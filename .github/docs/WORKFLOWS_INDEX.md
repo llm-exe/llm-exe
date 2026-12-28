@@ -148,7 +148,7 @@ flowchart LR
     end
 
     subgraph XL["16 diagrams"]
-        X1["docs-sync: 655 lines, 16"]:::xl
+        X1["docs-sync: 659 lines, 16"]:::xl
     end
 ```
 

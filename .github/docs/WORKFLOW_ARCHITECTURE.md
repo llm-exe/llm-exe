@@ -916,6 +916,39 @@ This workflow is standalone: it does not interact with any other workflow in the
 
 This workflow is standalone like `test-github-action.yml`: it does not interact with any other workflow in the repo. It exists so the maintainer can verify the published docs site stays accessible.
 
+### 9.20. `docs-sync-trigger.yml` - Push detector for docs-sync
+
+| Field | Value |
+|-------|-------|
+| Trigger | `push` to `development` on `.github/workflows/**`, `.github/actions/**`, `.github/vitals/**`, `scripts/maintain.sh`, `scripts/agents/config.sh`, `scripts/agents/prompts/**`, `package.json`. Docs and agent logs are left out so doc PRs do not retrigger it. |
+| Permissions | `contents: read`; the dispatch uses the `llm-exe-bot[bot]` App token |
+| Concurrency | `docs-sync-trigger`, `cancel-in-progress: false` |
+| Behavior | Diffs `github.event.before` against `HEAD` for those paths and, if anything changed, dispatches `docs-sync.yml` on `development` with the comma-separated list as `target`. |
+| Known limit | A concurrency group holds one pending run. In a burst of merges GitHub cancels the older pending run, and that push's files are not synced. |
+
+### 9.21. `docs-sync.yml` - Keeps the deep dives in sync
+
+| Field | Value |
+|-------|-------|
+| Trigger | `workflow_dispatch` with `target` (string) and `full_refresh` (boolean, default false). Usually dispatched by `docs-sync-trigger.yml`. |
+| Permissions | `contents: write`, `pull-requests: write`, `issues: write` |
+| Timeout | 30 minutes for the job; the prompt gives the agent a 10-minute budget |
+| Concurrency | `docs-sync`, `cancel-in-progress: false` |
+| Agent | `claude-code-action@v1`, `--max-turns 80`, model `vars.ANTHROPIC_OPUS_LATEST` or `claude-opus-4-6`, tools `Bash,Read,Write,Edit,Glob,Grep,WebFetch` |
+| Behavior | Resolves the changed file list, builds the prompt from `scripts/agents/prompts/docs-sync.md`, and runs the agent on `agent/docs-sync/<YYYY-MM-DD>`. Exits without an agent run when the list is empty. |
+| Output | Draft PR to `development` touching only `.github/docs/`, plus a run log. No PR when nothing is out of date. |
+
+### 9.22. `vitals.yml` - Refreshes AUTOMATION.md
+
+| Field | Value |
+|-------|-------|
+| Trigger | Cron `0 8 * * *` plus `workflow_dispatch`. The job skips when the actor is `llm-exe-bot[bot]`, unless dispatched. |
+| Permissions | `contents: write`, `pull-requests: read`, `issues: read` |
+| Timeout | 10 minutes |
+| Concurrency | `vitals`, `cancel-in-progress: true` |
+| Behavior | Runs `.github/vitals/generate.sh AUTOMATION.md` on `development` and commits directly to that branch if the file changed. A failed push is rebased and retried once. No LLM call. |
+| Commit message | `chore: refresh automation vitals`, never with `[skip ci]`: the commit becomes the head of the `development` to `main` PR, and `[skip ci]` would stop its required checks from reporting. |
+
 ---
 
 ## 10. End-to-End Data Flows

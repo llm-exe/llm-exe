@@ -59,3 +59,22 @@
 :root:not(.dark) .vp-doc div[class*="language-"] span[style*="color:#FDAEB7"] {
   color: #82071E !important;
 }
+
+/*
+ * Colors from the light themes themselves that miss 4.5:1 on the code panel
+ * background: comments (#6E7781 is 4.21:1, #6A737D 4.46:1) and the older
+ * keyword red (4.24:1). (#624)
+ */
+
+/* comment (gray) */
+:root:not(.dark) .switcher-root span[style*="#6A737D"],
+:root:not(.dark) .hero-code-container span[style*="#6A737D"],
+:root:not(.dark) .vp-doc div[class*="language-"] span[style*="#6E7781"] {
+  color: #59636E !important;
+}
+
+/* keyword (red) */
+:root:not(.dark) .switcher-root span[style*="#D73A49"],
+:root:not(.dark) .hero-code-container span[style*="#D73A49"] {
+  color: #CF222E !important;
+}

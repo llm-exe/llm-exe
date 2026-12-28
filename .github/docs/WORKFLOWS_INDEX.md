@@ -119,7 +119,7 @@ flowchart LR
     classDef xl fill:#701a75,color:#fff,stroke:#000
 
     subgraph Small["7-10 diagrams"]
-        S1["pack-package: 356 lines, 8"]:::sm
+        S1["pack-package: 359 lines, 8"]:::sm
         S2["tests: 399 lines, 9"]:::sm
         S3["update-prs: 362 lines, 9"]:::sm
         S4["check-semver: 383 lines, 9"]:::sm

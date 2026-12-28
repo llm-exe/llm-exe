@@ -596,3 +596,34 @@ describe("numbers with a unit or another dot attached (#1040)", () => {
     expect(err.context).not.toHaveProperty("resolution");
   });
 });
+
+describe("negative numbers whose sign is not a leading ASCII hyphen (#1095)", () => {
+  function parseOrThrown(input: string): unknown {
+    try {
+      return new NumberParser().parse(input);
+    } catch (error) {
+      return error;
+    }
+  }
+
+  // These pass while the bug exists and fail once it is fixed; change them to
+  // `it.each` then. Returning the negative value or throwing are both fine.
+  // Returning the positive value is not: the caller cannot tell it is wrong.
+  it.failing.each([
+    ["\u22125", 5],
+    ["The change was \u22123.2%", 3.2],
+    ["-$5.00", 5],
+  ])("does not silently drop the sign of %j", (input, positive) => {
+    expect(parseOrThrown(input)).not.toBe(positive);
+  });
+
+  it("keeps the sign when it sits between the currency symbol and the digits", () => {
+    expect(new NumberParser().parse("$-5.00")).toBe(-5);
+  });
+
+  it("exact mode rejects a unicode minus instead of dropping it", () => {
+    expect(() => new NumberParser({ match: "exact" }).parse("\u22125")).toThrow(
+      LlmExeError
+    );
+  });
+});

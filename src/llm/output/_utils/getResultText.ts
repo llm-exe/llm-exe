@@ -2,14 +2,16 @@ import { OutputResult } from "@/types";
 import { isOutputResultContentText } from "@/utils/guards";
 
 export function getResultText(result: OutputResult, index?: number): string {
-  if (typeof index === "number" && index > 0) {
-    // options holds only the alternates: choice N lives at options[N - 1].
-    const arr = result?.options || [];
-    const val = arr[index - 1];
-    return isOutputResultContentText(val?.[0]) ? val[0]?.text : "";
-  }
+  // options holds only the alternates: choice N lives at options[N - 1].
+  const content =
+    typeof index === "number" && index > 0
+      ? result?.options?.[index - 1]
+      : result?.content;
 
-  return isOutputResultContentText(result?.content?.[0])
-    ? result.content[0]?.text
-    : "";
+  if (!Array.isArray(content)) return "";
+
+  return content
+    .filter(isOutputResultContentText)
+    .map((block) => block.text)
+    .join("");
 }

@@ -11,13 +11,29 @@ describe("getResultText", () => {
     expect(getResultText(mockOutputResultObject(content))).toBe("hello world");
   });
 
-  it("should return first string when there is more than one item", () => {
+  it("joins all text blocks in order without adding separators", () => {
     const content: OutputResultContent[] = [
-      { type: "text", text: "hello" },
+      { type: "text", text: "hello " },
       { type: "text", text: "world" },
     ];
 
-    expect(getResultText(mockOutputResultObject(content))).toBe("hello");
+    expect(getResultText(mockOutputResultObject(content))).toBe("hello world");
+  });
+
+  it("skips tool calls and keeps each choice's text separate", () => {
+    const tool: OutputResultContent = {
+      type: "function_use",
+      functionId: "call_1",
+      name: "search",
+      input: {},
+    };
+    const result = mockOutputResultObject(
+      [tool, { type: "text", text: "primary" }],
+      [[{ type: "text", text: "al" }, tool, { type: "text", text: "ternate" }]]
+    );
+
+    expect(getResultText(result)).toBe("primary");
+    expect(getResultText(result, 1)).toBe("alternate");
   });
 
   it("should return an empty string when the item type is not 'text'", () => {

@@ -2,6 +2,7 @@ import { maybeStringifyJSON } from "@/utils";
 import { assert } from "@/utils/modules/assert";
 import { BasePrompt } from "./_base";
 import {
+  IChatFunctionCallMessage,
   IChatMessages,
   IChatUserMessage,
   IChatMessageRole,
@@ -200,11 +201,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
    * @return ChatPrompt so it can be chained.
    */
 
-  addFunctionCallMessage(function_call?: {
-    name: string;
-    arguments: string;
-    id?: string;
-  }) {
+  addFunctionCallMessage(
+    function_call?: IChatFunctionCallMessage["function_call"]
+  ) {
     if (function_call) {
       this.messages.push({
         role: "function_call",
@@ -212,6 +211,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
           id: function_call.id,
           name: function_call.name,
           arguments: maybeStringifyJSON(function_call.arguments),
+          ...(function_call.thoughtSignature && {
+            thoughtSignature: function_call.thoughtSignature,
+          }),
         },
         content: null,
       });

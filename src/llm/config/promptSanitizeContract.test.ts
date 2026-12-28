@@ -90,6 +90,23 @@ const FIXTURES: Fixture[] = [
     ],
   },
   {
+    // the signature is Gemini's own, so no other provider may receive it
+    name: "assistant tool call saved from gemini",
+    messages: () => [
+      { role: "user", content: "weather?" },
+      {
+        role: "assistant",
+        content: null,
+        function_call: {
+          id: "call_1",
+          name: "get_weather",
+          arguments: '{"city":"Denver"}',
+          thoughtSignature: "sig-1",
+        },
+      },
+    ],
+  },
+  {
     name: "tool result",
     messages: () => [
       { role: "user", content: "weather?" },
@@ -347,13 +364,32 @@ const googleExpectations: Record<string, Expectation> = {
   "remote https image content block": {
     throws: "Gemini cannot load images from arbitrary URLs",
   },
+  // gemini rejects a tool call without a signature, so an unsigned one gets
+  // the value Google documents for calls it didn't make itself
   "assistant tool call": {
     prompt: [
       { role: "user", parts: [{ text: "weather?" }] },
       {
         role: "model",
         parts: [
-          { functionCall: { name: "get_weather", args: { city: "Denver" } } },
+          {
+            functionCall: { name: "get_weather", args: { city: "Denver" } },
+            thoughtSignature: "skip_thought_signature_validator",
+          },
+        ],
+      },
+    ],
+  },
+  "assistant tool call saved from gemini": {
+    prompt: [
+      { role: "user", parts: [{ text: "weather?" }] },
+      {
+        role: "model",
+        parts: [
+          {
+            functionCall: { name: "get_weather", args: { city: "Denver" } },
+            thoughtSignature: "sig-1",
+          },
         ],
       },
     ],
@@ -486,6 +522,14 @@ const metaExpectations: Record<string, Expectation> = {
   "image tool result": { throws: "Image content is not supported" },
 };
 
+/** a tool call saved from gemini reaches every other provider without its signature */
+const withoutSignature = (
+  expectations: Record<string, Expectation>
+): Record<string, Expectation> => ({
+  ...expectations,
+  "assistant tool call saved from gemini": expectations["assistant tool call"],
+});
+
 /** the mock provider has no prompt transform — messages pass through verbatim */
 const passthroughExpectations: Record<string, Expectation> =
   Object.fromEntries(
@@ -498,24 +542,43 @@ const passthroughExpectations: Record<string, Expectation> =
  * the new behavior is.
  */
 const PROVIDER_CONTRACTS: Record<string, ProviderContract> = {
-  "openai.chat": { bodyKey: "messages", expectations: openaiExpectations },
+  "openai.chat": {
+    bodyKey: "messages",
+    expectations: withoutSignature(openaiExpectations),
+  },
   "openai.chat-mock": {
     bodyKey: "messages",
     expectations: passthroughExpectations,
   },
-  "xai.chat": { bodyKey: "messages", expectations: openaiExpectations },
-  "deepseek.chat": { bodyKey: "messages", expectations: openaiExpectations },
+  "xai.chat": {
+    bodyKey: "messages",
+    expectations: withoutSignature(openaiExpectations),
+  },
+  "deepseek.chat": {
+    bodyKey: "messages",
+    expectations: withoutSignature(openaiExpectations),
+  },
   "anthropic.chat": {
     bodyKey: "messages",
-    expectations: anthropicExpectations({ allowImageUrlSources: true }),
+    expectations: withoutSignature(
+      anthropicExpectations({ allowImageUrlSources: true })
+    ),
   },
   "amazon:anthropic.chat": {
     bodyKey: "messages",
-    expectations: anthropicExpectations({ allowImageUrlSources: false }),
+    expectations: withoutSignature(
+      anthropicExpectations({ allowImageUrlSources: false })
+    ),
   },
-  "amazon:meta.chat": { bodyKey: "prompt", expectations: metaExpectations },
+  "amazon:meta.chat": {
+    bodyKey: "prompt",
+    expectations: withoutSignature(metaExpectations),
+  },
   "google.chat": { bodyKey: "contents", expectations: googleExpectations },
-  "ollama.chat": { bodyKey: "messages", expectations: ollamaExpectations },
+  "ollama.chat": {
+    bodyKey: "messages",
+    expectations: withoutSignature(ollamaExpectations),
+  },
 };
 
 /**

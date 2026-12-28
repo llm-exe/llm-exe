@@ -56,6 +56,19 @@ describe("formatResult", () => {
     ]);
   });
 
+  it("keeps the signature gemini needs back, on the call that has one", () => {
+    const output = formatResult({
+      content: {
+        parts: [
+          { functionCall: { name: "a", args: {} }, thoughtSignature: "sig-1" },
+          { functionCall: { name: "b", args: {} } },
+        ],
+      },
+    } as any);
+    expect(output[0]).toMatchObject({ name: "a", thoughtSignature: "sig-1" });
+    expect(output[1]).not.toHaveProperty("thoughtSignature");
+  });
+
   it("returns text if parts length = 1 but no functionCall", () => {
     const result = {
       content: {

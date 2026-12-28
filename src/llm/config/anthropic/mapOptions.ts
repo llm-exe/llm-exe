@@ -1,5 +1,6 @@
 import { LlmExeError } from "@/errors";
 import { Config } from "@/types";
+import { canonicalAnthropicModel } from "./effort";
 import { cleanJsonSchemaFor } from "@/llm/output/_utils/cleanJsonSchemaFor";
 
 // A forced tool_choice is one that requires the model to call a tool: "any", or a
@@ -21,17 +22,42 @@ const isForcedToolChoice = (call: unknown): boolean =>
  * (`thinking.type: "enabled"`, the 4.5 `budget_tokens` path that `effort`
  * produces) — the API 400s with "Thinking may not be enabled when tool_choice
  * forces tool use." Adaptive thinking (`type: "adaptive"`, the 4.6+/5 path) does
- * NOT carry this restriction on the direct API, so it is intentionally allowed.
+ * not carry this thinking restriction on compatible models. Some newer models
+ * reject forced tool use regardless of thinking mode (issue #1101).
  * We fail fast with an actionable error rather than let the request 400 (#720).
  */
 export const anthropicFunctionCall = (
   call: any,
   _options?: any,
   currentInput?: Record<string, any>,
-  config?: Config
+  config?: Config,
+  model?: string,
 ): Record<string, any> => {
   // Anthropic handles "none" by clearing the functions array.
   if (call === "none") return { _clearFunctions: true };
+
+  const canonical = canonicalAnthropicModel(model ?? currentInput?.model ?? "");
+  // Match documented model versions, including dated and Bedrock version suffixes.
+  const rejectsForcedTools =
+    /^claude-(?:(?:opus|sonnet)-5-[56]|(?:fable|mythos)-5-[12])(?:$|[-:])/.test(
+      canonical,
+    );
+  if (isForcedToolChoice(call) && rejectsForcedTools) {
+    throw new LlmExeError(
+      `A forced tool_choice ("any" or a named tool) is not supported by ${canonical}. Use functionCall "auto" (or "none") instead.`,
+      {
+        code: "configuration.incompatible_options",
+        context: {
+          operation: "anthropicFunctionCall",
+          provider: config?.provider,
+          received: `forced tool_choice on ${canonical}`,
+          expected: 'functionCall "auto" or "none"',
+          resolution:
+            'Set functionCall to "auto" (or "none"), and request the tool in the prompt if needed.',
+        },
+      },
+    );
+  }
 
   if (isForcedToolChoice(call) && currentInput?.thinking?.type === "enabled") {
     throw new LlmExeError(
@@ -49,7 +75,7 @@ export const anthropicFunctionCall = (
           resolution:
             'Set functionCall to "auto" (or "none"), or remove effort for this request.',
         },
-      }
+      },
     );
   }
 

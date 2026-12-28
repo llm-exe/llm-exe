@@ -129,6 +129,7 @@ export interface Config<Pk = LlmProviderKey> {
      * @param options - Executor options
      * @param currentInput - Current accumulated input state (for merging)
      * @param config - The full config object
+     * @param model - Selected model ID (may be absent from the provider body)
      * @returns Provider-specific request body additions
      */
     functionCall?: (
@@ -136,6 +137,7 @@ export interface Config<Pk = LlmProviderKey> {
       options?: any,
       currentInput?: Record<string, any>,
       config?: Config,
+      model?: string,
     ) => Record<string, any>;
 
     /**

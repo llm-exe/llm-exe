@@ -22,6 +22,9 @@ export function formatResult(
         type: "function_use",
         name: part.functionCall.name,
         input: maybeParseJSON(part.functionCall.args),
+        ...(part.thoughtSignature && {
+          thoughtSignature: part.thoughtSignature,
+        }),
       });
     }
   }

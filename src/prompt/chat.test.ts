@@ -308,6 +308,31 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     ]);
   });
 
+  it("keeps a gemini call's signature, and adds no field when there is none", () => {
+    const prompt = new ChatPrompt("Hello");
+    prompt.addFromHistory([
+      {
+        content: null,
+        role: "function_call",
+        function_call: {
+          name: "a",
+          arguments: "{}",
+          id: "1",
+          thoughtSignature: "sig-1",
+        },
+      },
+      {
+        content: null,
+        role: "function_call",
+        function_call: { name: "b", arguments: "{}", id: "2" },
+      },
+    ]);
+
+    const [, signed, unsigned] = prompt.format({}) as any[];
+    expect(signed.function_call.thoughtSignature).toEqual("sig-1");
+    expect(unsigned.function_call).not.toHaveProperty("thoughtSignature");
+  });
+
   it("can add messages from history", () => {
     const prompt = new ChatPrompt("Hello");
 

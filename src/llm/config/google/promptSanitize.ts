@@ -33,6 +33,30 @@ function mergeConsecutiveSameRole(
   return merged;
 }
 
+/**
+ * Gemini rejects a request when the first function call of a step has no
+ * thought signature. Google documents this value for calls that never had one,
+ * such as history written by hand or saved from another provider.
+ * https://ai.google.dev/gemini-api/docs/thought-signatures
+ */
+const PLACEHOLDER_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
+
+function signFirstFunctionCall(
+  message: Record<string, any>
+): Record<string, any> {
+  const firstCall = message.parts.find((part: any) => part.functionCall);
+  if (!firstCall || firstCall.thoughtSignature) return message;
+
+  return {
+    ...message,
+    parts: message.parts.map((part: any) =>
+      part === firstCall
+        ? { ...part, thoughtSignature: PLACEHOLDER_THOUGHT_SIGNATURE }
+        : part
+    ),
+  };
+}
+
 export function googleGeminiPromptSanitize(
   _messages: string | IChatMessages,
   _inputBodyObj: Record<string, any>,
@@ -87,11 +111,11 @@ export function googleGeminiPromptSanitize(
       const result = withoutSystemInstructions.map(
         googleGeminiPromptMessageCallback
       );
-      return mergeConsecutiveSameRole(result);
+      return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
     }
 
     const result = _messages.map(googleGeminiPromptMessageCallback);
-    return mergeConsecutiveSameRole(result);
+    return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
   }
 
   throw new LlmExeError("Invalid messages format", {

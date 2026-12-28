@@ -233,6 +233,7 @@ interface OutputGoogleGeminiChatChoiceBase {
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
   finishReason:
@@ -279,6 +280,7 @@ export interface OutputGoogleGeminiChatChoiceFunction
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
 }
@@ -356,6 +358,8 @@ export interface OutputResultsFunction extends OutputResultsBase {
 
   // new
   functionId: string;
+  /** Gemini only: must go back with this call on the next request. */
+  thoughtSignature?: string;
 }
 
 export type OutputResultContent = OutputResultsText | OutputResultsFunction;

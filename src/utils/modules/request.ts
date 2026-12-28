@@ -27,7 +27,7 @@ export function headersToRecord(headers: Headers): Record<string, string> {
  *
  * Returns the parsed body plus response headers. Throws an `LlmExeError` with
  * code `request.invalid_url` for URL validation failures and
- * `request.http_error` for fetch failures and non-OK HTTP responses. Non-OK
+ * `request.http_error` for fetch failures, unreadable bodies and non-OK responses. Non-OK
  * responses preserve `status`, `statusText`, `url`, safe `responseHeaders`,
  * scrubbed `providerErrorBody` / `providerErrorRaw`, and a normalized
  * `providerError` in context. The thrown error stays generic — callers
@@ -162,16 +162,21 @@ export async function apiRequest<T extends Record<string, any> | null>(
   const contentType = response.headers.get("content-type");
   const headers = headersToRecord(response.headers);
 
-  if (contentType?.includes("application/json")) {
-    const responseData = await response.json();
-    return { data: responseData as T, headers };
+  try {
+    // Keep successful non-JSON responses as text for backward compatibility.
+    const data = contentType?.includes("application/json")
+      ? await response.json()
+      : await response.text();
+    return { data, headers };
+  } catch (cause) {
+    const safeUrl = safeRequestUrl(url);
+    throw new LlmExeError(
+      `Could not read the response body from ${safeUrl}. Check the connection and response format.`,
+      {
+        code: "request.http_error",
+        context: { operation: "apiRequest", url: safeUrl, status: response.status },
+        cause,
+      }
+    );
   }
-
-  // Handle non-JSON responses as text for backward compatibility.
-  // Callers expecting objects should handle string responses appropriately.
-  const responseData = await response.text();
-  return {
-    data: responseData as unknown as T,
-    headers,
-  };
 }

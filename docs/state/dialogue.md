@@ -37,7 +37,7 @@ dialogue
 | `setToolCallMessage({ name, arguments, id?, thoughtSignature? })` | Add a tool call (function invocation) message. `thoughtSignature` only matters for [Gemini](/executor/openai-functions#replying-with-tool-results). |
 | `setFunctionCallMessage(input)` | Add a function call message (legacy format also supported). |
 | `setMessageTurn(user, assistant, system?)` | Add a complete turn (user + assistant + optional system). |
-| `setHistory(messages)` | Load an array of messages into the dialogue. |
+| `setHistory(messages)` | Append an array of messages to the dialogue. It does not replace what is already there. |
 | `getHistory()` | Get a copy of all messages as an `IChatMessages` array. Pushing to the copy doesn't change the dialogue. |
 | `resetValue()` | Clear the history back to empty, for example between requests when one dialogue is reused. |
 | `addFromOutput(output)` | Add the reply (text and tool calls) from an LLM `OutputResult` or `BaseLlmCall`. Doesn't add the user message. |
@@ -72,6 +72,8 @@ dialogue.setHistory([
   { role: "user", content: "Tell me a joke" },
 ]);
 ```
+
+This appends. Call `resetValue()` first to replace the existing messages, for example when you reload a saved chat into a dialogue that is already in use.
 
 ## Using with state
 

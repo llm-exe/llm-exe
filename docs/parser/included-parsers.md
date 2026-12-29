@@ -40,6 +40,8 @@ This is an example input message.
 
 :::
 
+Because nothing is checked, a cut-off, filtered or refused reply looks like a success. See [Detecting incomplete replies](/parser/custom#detecting-incomplete-replies).
+
 ## Number Parser
 
 `number`
@@ -123,7 +125,7 @@ Returns: the union of your `enum` values (for example `"stop" | "go forward" | "
 
 The return type is inferred from the `enum` array you pass inline, so no `as const` is needed. If you pass a variable typed as `string[]`, the return type widens to `string`.
 
-> **Example Prompt:** <br>You need to reply with one of three options. Either stop, go forward, turn left, turn right.
+> **Example Prompt:** <br>You need to reply with one of four options. Either stop, go forward, turn left, turn right.
 
 ```ts
 const parser = createParser("stringExtract", {
@@ -207,6 +209,16 @@ const parser = createParser("listToArray");
 ```
 
 :::
+
+**When it throws.** Every non-empty line must be a list item, so the parser throws an `LlmExeError` with code `parser.parse_failed` instead of guessing:
+
+| Situation | Error message | `context.reason` |
+| --- | --- | --- |
+| Some lines have a list marker and some don't, such as an intro line before the list (`"Here are your items:\n- eggs\n- milk"`) | `Mixed marked and unmarked list items found.` | `mixed_list_markers` |
+| A single line with no list marker | `Input is not list-like.` | `not_list_like` |
+| The response is empty | `No list items found in input.` | `empty_input` |
+
+LLMs often add an intro line, so ask for the list only, for example: "Reply with only the list. Do not add an introduction or closing text."
 
 ## List to Key/Value[]
 
@@ -355,7 +367,7 @@ Parses key:value lines (separated by newlines) into a **single flat object**. Ea
 Returns: object (flat key-value pairs)
 
 ::: warning
-This parser produces a single object, not an array. If the LLM output contains duplicate keys, later values overwrite earlier ones. If you need to preserve multiple records with the same keys, use [`listToKeyValue`](#list-to-key-value) instead (which returns an array of `{ key, value }` pairs).
+This parser produces a single object, not an array. If the LLM output contains duplicate keys, it throws `Duplicate key in key/value input.` (`parser.parse_failed`). If you need to preserve multiple records with the same keys, use [`listToKeyValue`](#list-to-key-value) instead (which returns an array of `{ key, value }` pairs).
 :::
 
 > **Example Prompt:** <br>Extract the following information. Reply only with: Color: the color\nName: the name\nType: the type
@@ -375,9 +387,9 @@ Options:
 
 ```[Output]
 {
-    "color": "red",
-    "name": "apple",
-    "type": "fruit"
+    "color": "Red",
+    "name": "Apple",
+    "type": "Fruit"
 }
 ```
 

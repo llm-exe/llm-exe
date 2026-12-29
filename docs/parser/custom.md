@@ -78,6 +78,44 @@ const result = await executor.execute({ text: "I love this!" });
 // result is typed as SentimentResult
 ```
 
+## Detecting incomplete replies
+
+A reply can be cut off by the token limit, blocked by a content filter, or refused. The `string` parser returns whatever text came back, which may be half a sentence or `""`, and `onSuccess` still fires. To treat these as failures, read the provider's stop reason from `context.execution.handlerOutput` in a custom parser:
+
+```ts
+import { createCustomParser } from "llm-exe";
+
+const FINISHED = ["stop", "end_turn", "stop_sequence"];
+
+const completeText = createCustomParser("completeText", (text, context) => {
+  const stopReason: string | undefined =
+    context.execution.handlerOutput?.getResult().stopReason;
+
+  if (stopReason && !FINISHED.includes(stopReason)) {
+    throw new Error(`Incomplete reply (${stopReason})`);
+  }
+  if (!text.trim()) {
+    throw new Error("Empty reply. The model may have refused.");
+  }
+  return text; // string
+});
+```
+
+An error thrown here rejects `execute()` and fires `onError`.
+
+Keep the empty-text check. An OpenAI refusal can arrive with `stopReason: "stop"` and no text, and the refusal message is not included in the result.
+
+`stopReason` is the provider's own value, not a normalized one (Gemini's is lowercased). Common values:
+
+| Provider | Finished | Cut off | Filtered or refused |
+| --- | --- | --- | --- |
+| OpenAI, xAI, DeepSeek | `stop` | `length` | `content_filter` |
+| Anthropic | `end_turn`, `stop_sequence` | `max_tokens` | `refusal` |
+| Gemini | `stop` | `max_tokens` | `safety` and others |
+| Ollama | `stop` | `length` | none |
+
+Tool calls have their own values, such as `tool_calls` or `tool_use`. Add them to `FINISHED` if you use this parser with tools.
+
 ## Using the `CustomParser` class directly
 
 You can also instantiate the `CustomParser` class directly instead of using `createCustomParser`:

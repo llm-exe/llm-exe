@@ -204,28 +204,36 @@ You can attach hooks:
 
 #### Adding hooks during initialization
 
-```typescript{5}:no-line-numbers
-const hooks = {
-  onSuccess: (exec) => console.log("output:", exec.output),
-  onError: (exec) => console.error("failed:", exec.errorMessage),
-};
+Write the hooks inline so TypeScript can infer the type of `exec`:
+
+```typescript{6,7,8,9}:no-line-numbers
 const llm = useLlm("openai.chat-mock.v1", {});
 const prompt = createChatPrompt("This is a prompt.");
-const executor = createLlmExecutor({ llm, prompt }, { hooks });
+const executor = createLlmExecutor(
+  { llm, prompt },
+  {
+    hooks: {
+      onSuccess: (exec) => console.log("output:", exec.output),
+      onError: (exec) => console.error("failed:", exec.errorMessage),
+    },
+  }
+);
 ```
 
 #### Adding hooks after initialization
 
-Use `.on()` to attach a hook, and `.off()` to remove it.
+Use `.on()` to attach a hook, and `.off()` to remove it. A callback defined on its own needs a type, because TypeScript can't infer `exec` there. Use [`ExecutorEventHookFunction`](#hook-signature):
 
-```typescript{10,11,14}:no-line-numbers
-function logSuccess(exec) {
+```typescript{12,13,16}:no-line-numbers
+import type { ExecutorEventHookFunction } from "llm-exe";
+
+const logSuccess: ExecutorEventHookFunction<"onSuccess"> = (exec) => {
   console.log("output:", exec.output);
-}
+};
 
-function logError(exec) {
+const logError: ExecutorEventHookFunction<"onError"> = (exec) => {
   console.error("failed:", exec.errorMessage);
-}
+};
 
 const executor = createLlmExecutor({ llm, prompt });
 executor.on("onSuccess", logSuccess);

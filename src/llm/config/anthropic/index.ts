@@ -105,6 +105,16 @@ export const anthropic = {
     "claude-fable-5"
   ),
 
+  // Claude 5.6 models
+  "anthropic.claude-opus-5-6": withDefaultModel(
+    anthropicChatV1,
+    "claude-opus-5-6"
+  ),
+  "anthropic.claude-sonnet-5-6": withDefaultModel(
+    anthropicChatV1,
+    "claude-sonnet-5-6"
+  ),
+
   // Claude 5.5 models
   "anthropic.claude-opus-5-5": withDefaultModel(
     anthropicChatV1,

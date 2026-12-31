@@ -754,6 +754,14 @@ export type AllUseLlmOptions = AllLlm & {
     input: Omit<AnthropicRequest, "model">;
   };
 
+  // Anthropic - Claude 5.6 models
+  "anthropic.claude-opus-5-6": {
+    input: Omit<AnthropicRequest, "model">;
+  };
+  "anthropic.claude-sonnet-5-6": {
+    input: Omit<AnthropicRequest, "model">;
+  };
+
   // Anthropic - Claude 5.5 models
   "anthropic.claude-opus-5-5": {
     input: Omit<AnthropicRequest, "model">;

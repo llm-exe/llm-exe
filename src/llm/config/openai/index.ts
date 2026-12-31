@@ -19,7 +19,9 @@ const openAiChatV1: Config = createOpenAiCompatibleConfiguration({
   // "none" is the only effort under which gpt-5.1+ accept temperature / top_p.
   // The original gpt-5 / gpt-5-mini / gpt-5-nano reject "none" itself (their
   // floor is "minimal"); those shorthands are deprecated and shut down
-  // 2026-12-11, so the caller owns that combination.
+  // 2026-12-11, so the caller owns that combination. The GPT-6 astra and sol
+  // models are documented to reject "none" too. It is still forwarded, so the
+  // caller gets OpenAI's 400 instead of silently running with reasoning on.
   reasoningEfforts: ["none", "minimal", "low", "medium", "high"],
   // gpt-5 / o-series 400 on the legacy `max_tokens`
   // ("Use 'max_completion_tokens' instead").
@@ -35,8 +37,14 @@ const openAiChatV1: Config = createOpenAiCompatibleConfiguration({
   // supported"), and its default effort is not "none". It is the migration
   // target for the gpt-4o / gpt-4.1 shorthands, so default to "none" when tools
   // are sent and the caller left `effort` unset (#964).
+  // gpt-6.1-terra is documented as needing the Responses API for tool calls and
+  // as accepting "none", so it gets the same default. Not verified against the
+  // live API (#1103). gpt-6.2-sol has the same tool limit but rejects "none",
+  // so there is no effort to default to.
   toolCallDefaultEffort: (model) =>
-    model.startsWith("gpt-6-luna") ? "none" : undefined,
+    model.startsWith("gpt-6-luna") || model.startsWith("gpt-6.1-terra")
+      ? "none"
+      : undefined,
 });
 
 const openAiChatMockV1: Config = {
@@ -80,7 +88,10 @@ export const openai = {
   // be added later without moving the bare shorthand.
   "openai.gpt-6": withDefaultModel(openAiChatV1, "gpt-6-astra"),
   "openai.gpt-6-astra": withDefaultModel(openAiChatV1, "gpt-6-astra"),
+  "openai.gpt-6.3-astra": withDefaultModel(openAiChatV1, "gpt-6.3-astra"),
   "openai.gpt-6.1-sol": withDefaultModel(openAiChatV1, "gpt-6.1-sol"),
+  "openai.gpt-6.2-sol": withDefaultModel(openAiChatV1, "gpt-6.2-sol"),
+  "openai.gpt-6.1-terra": withDefaultModel(openAiChatV1, "gpt-6.1-terra"),
   "openai.gpt-6-luna": withDefaultModel(openAiChatV1, "gpt-6-luna"),
   // GPT-5 family
   "openai.gpt-5.6": withDefaultModel(openAiChatV1, "gpt-5.6-sol"),

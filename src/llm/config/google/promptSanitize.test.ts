@@ -227,4 +227,24 @@ describe("googleGeminiPromptSanitize", () => {
       expect(result).toHaveLength(1);
     });
   });
+
+  // Bug (#1114): only a single system message is turned into a user message.
+  // With two or more, all of them move to system_instruction and nothing is
+  // left to answer. Change to `it` once fixed.
+  it.failing("keeps at least one message when all messages are system messages", () => {
+    (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
+      (msg) => ({ role: msg.role, parts: [{ text: msg.content }] })
+    );
+
+    const result = googleGeminiPromptSanitize(
+      [
+        { role: "system", content: "System 1" },
+        { role: "system", content: "System 2" },
+      ],
+      {},
+      {}
+    );
+
+    expect(result.length).toBeGreaterThan(0);
+  });
 });

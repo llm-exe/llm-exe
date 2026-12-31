@@ -417,6 +417,7 @@ describe("anthropic config", () => {
 
   describe("deprecated shorthands still resolve", () => {
     it.each([
+      ["anthropic.claude-opus-4-5", "claude-opus-4-5"],
       ["anthropic.claude-opus-4-6", "claude-opus-4-6"],
       ["anthropic.claude-sonnet-4-5", "claude-sonnet-4-5"],
       ["anthropic.claude-3-7-sonnet", "claude-3-7-sonnet-20250219"],
@@ -431,6 +432,26 @@ describe("anthropic config", () => {
         expect(cfg.options.model.default).toBe(expectedModel);
       }
     );
+  });
+
+  describe("anthropic.claude-opus-4-5 deprecation (retires Jan 22, 2027)", () => {
+    const cfg = anthropic["anthropic.claude-opus-4-5"];
+
+    it("is marked deprecated", () => {
+      expect(cfg.deprecated?.shorthand).toBe("anthropic.claude-opus-4-5");
+    });
+
+    it("message names the retirement date and the replacement shorthand", () => {
+      const message = cfg.deprecated?.message ?? "";
+      expect(message).toContain("January 22, 2027");
+      expect(message).toContain('"anthropic.claude-opus-5-5"');
+    });
+
+    it("points to a replacement shorthand that exists and is not deprecated", () => {
+      const replacement = anthropic["anthropic.claude-opus-5-5"];
+      expect(replacement).toBeDefined();
+      expect(replacement.deprecated).toBeUndefined();
+    });
   });
 
   describe("anthropic.claude-sonnet-4-5 deprecation (retires Nov 30, 2026)", () => {
@@ -466,7 +487,6 @@ describe("anthropic config", () => {
       ["anthropic.claude-sonnet-5", "claude-sonnet-5"],
       ["anthropic.claude-opus-4-7", "claude-opus-4-7"],
       ["anthropic.claude-sonnet-4-6", "claude-sonnet-4-6"],
-      ["anthropic.claude-opus-4-5", "claude-opus-4-5"],
       ["anthropic.claude-haiku-4-5", "claude-haiku-4-5"],
     ] as const)(
       "%s should resolve to %s",

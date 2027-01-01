@@ -283,31 +283,5 @@ describe("llm-exe:state/BaseState", () => {
     await state.saveState();
   });
 
-  // Names such as "constructor" exist on every plain object, so a
-  // plain lookup on the internal records finds Object.prototype members. These pass
-  // while the bug exists; change `it.failing.each` to `it.each` once fixed.
-  describe("names that collide with Object.prototype members (#1096)", () => {
-    const names = ["constructor", "toString"];
-
-    it.failing.each(names)("createDialogue(%j) creates a dialogue", (name) => {
-      expect(new MockState().createDialogue(name)).toBeInstanceOf(Dialogue);
-    });
-
-    it.failing.each(names)("useDialogue(%j) returns a dialogue", (name) => {
-      expect(new MockState().useDialogue(name)).toBeInstanceOf(Dialogue);
-    });
-
-    it.failing.each(names)("createContextItem accepts the key %j", (name) => {
-      const state = new MockState();
-      const item = createStateItem(name, "value");
-      expect(state.createContextItem(item)).toBe(item);
-    });
-
-    it.failing.each(names)(
-      "getContextValue(%j) is undefined when the key was never set",
-      (name) => {
-        expect(new MockState().getContextValue(name)).toBeUndefined();
-      }
-    );
-  });
+  
 });

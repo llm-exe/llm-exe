@@ -134,6 +134,16 @@ describe("debug", () => {
       );
     });
 
+    it("redacts URL userinfo in string and object args", () => {
+      debug("https://admin:hunter2@api.example.com/v1", {
+        baseUrl: "https://admin:hunter2@api.example.com/v1",
+      });
+      const [loggedUrl, loggedObject] = debugSpy.mock.calls[0];
+      expect(loggedUrl).toBe("https://[redacted]@api.example.com/v1");
+      expect(loggedObject).not.toContain("hunter2");
+      expect(loggedObject).toContain("https://[redacted]@api.example.com/v1");
+    });
+
     it("handles objects that fail JSON.stringify", () => {
       const circular: any = {};
       circular.self = circular;

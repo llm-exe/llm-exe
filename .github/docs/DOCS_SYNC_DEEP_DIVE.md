@@ -111,14 +111,14 @@ flowchart TB
 
     fr -->|no| ti{inputs.target set?}
     ti -->|yes| run2[(use the comma-separated list verbatim)]:::manual
-    ti -->|no| run3[(diff base = HEAD~1 or event.before\ndiff head = HEAD)]:::manual
+    ti -->|no| run3[(diff base = HEAD~1\ndiff head = HEAD)]:::manual
 
     run1 --> proceed[(run sync job)]:::manual
     run2 --> proceed
     run3 --> proceed
 ```
 
-Source: [.github/workflows/docs-sync.yml](../workflows/docs-sync.yml) lines 10-22 (trigger + inputs).
+Source: [.github/workflows/docs-sync.yml](../workflows/docs-sync.yml) lines 11-22 (trigger + inputs).
 
 [Back to top](#navigate)
 
@@ -160,19 +160,19 @@ flowchart LR
     subgraph Inputs
         I1["inputs.full_refresh\n(boolean, default false)"]:::inp
         I2["inputs.target\n(comma-separated paths, optional)"]:::inp
-        I3["github.event.before\n(when dispatched by trigger workflow)"]:::inp
+        I3["neither input set\n(manual dispatch only)"]:::inp
     end
 
     subgraph Effects
         E1["Lists ALL tracked source files\noverrides inputs.target"]:::use
-        E2["Bypasses git diff\nuses provided list verbatim"]:::use
-        E3["Selects diff base\n(github.event.before vs HEAD~1)"]:::use
+        E2["Bypasses git diff\nread from env var TARGET, split on commas"]:::use
+        E3["git diff HEAD~1 HEAD\n(github.event.before is empty on dispatch)"]:::use
     end
 
     subgraph Outputs
         O1["Full audit of every deep dive\nfor comprehensive drift detection"]:::out
-        O2["Targeted sync for specific files\n(manual escape hatch)"]:::out
-        O3["Correct diff range\nacross merge commits and squash merges"]:::out
+        O2["Targeted sync for specific files\n(how docs-sync-trigger.yml always calls it)"]:::out
+        O3["Sync for whatever the latest\ncommit on the branch changed"]:::out
     end
 
     I1 --> E1 --> O1
@@ -181,6 +181,8 @@ flowchart LR
 ```
 
 When `full_refresh` is true, the detect step enumerates every tracked source file (all workflows, actions, vitals, scripts, prompts, and package.json) so the agent audits all deep dives for drift regardless of what recently changed. This overrides `inputs.target`.
+
+The push range is resolved in `docs-sync-trigger.yml`, which diffs `github.event.before` against `HEAD` and passes the result as `target`.
 
 [Back to top](#navigate)
 
@@ -213,7 +215,7 @@ flowchart TB
     end
 ```
 
-Concurrency group is `docs-sync` with `cancel-in-progress: false`. Two pushes in quick succession queue rather than cancel.
+Concurrency group is `docs-sync` with `cancel-in-progress: false`; the trigger workflow uses its own group, `docs-sync-trigger`, with the same setting. A run in progress is never cancelled, but each group holds at most one pending run: when a third run arrives, GitHub cancels the one that was pending. Each run only knows its own push range (or its own `target`), so a cancelled pending run takes its file list with it and no later run picks those files up. To recover, dispatch `docs-sync.yml` with the missed paths as `target`, or with `full_refresh`.
 
 [Back to top](#navigate)
 
@@ -224,7 +226,7 @@ Concurrency group is `docs-sync` with `cancel-in-progress: false`. Two pushes in
 ```mermaid
 sequenceDiagram
     autonumber
-    participant E as Event (push or dispatch)
+    participant E as Event (workflow_dispatch)
     participant J as sync job
     participant T as Token mint
     participant G as Git
@@ -238,14 +240,14 @@ sequenceDiagram
     participant CCA as claude-code-action@v1
     participant API as Anthropic + GitHub
 
-    E->>J: dispatch / push
+    E->>J: dispatch
     J->>T: create-github-app-token@v3
     T-->>J: bot token (short-lived)
     J->>G: checkout fetch-depth 0
     J->>G: git config llm-exe-bot[bot]
     J->>N: setup-node + npm ci
-    J->>Det: run diff
-    Det->>G: git diff (base, HEAD)
+    J->>Det: run detect script with TARGET in env
+    Det->>G: git diff (base, HEAD), only if TARGET is empty
     G-->>Det: changed paths
     Det->>CF: write list
     Note over Det: if count == 0, exit early
@@ -285,8 +287,8 @@ flowchart TB
     start([Detect step starts])
     start --> q0{inputs.full_refresh == true?}
     q0 -->|yes| a0["find all tracked source files\n(workflows, actions, vitals,\nmaintain.sh, config.sh, prompts,\npackage.json)\n> /tmp/changed-files.txt"]:::act
-    q0 -->|no| q1{inputs.target non-empty?}
-    q1 -->|yes| a1["echo target | tr ',' '\\n' | trim |\nfilter empty > /tmp/changed-files.txt"]:::act
+    q0 -->|no| q1{"env TARGET non-empty?\n(set from inputs.target)"}
+    q1 -->|yes| a1["echo $TARGET | tr ',' '\\n' | trim |\nfilter empty > /tmp/changed-files.txt"]:::act
     q1 -->|no| q2{github.event.before is empty\nor all zeros?}
     q2 -->|yes| a2["base = HEAD~1"]:::act
     q2 -->|no| a3["base = github.event.before"]:::act
@@ -301,6 +303,15 @@ flowchart TB
 ```
 
 The pathspec on the diff is a defense-in-depth: even if a future maintainer broadens the trigger's `paths` filter, the diff itself stays narrow.
+
+The path list reaches both shell scripts as data, not as script text. A file path can contain shell syntax, so each step maps the list to a `TARGET` environment variable and the script reads `"$TARGET"`:
+
+| Workflow | Step | `TARGET` is set from |
+|----------|------|----------------------|
+| [docs-sync-trigger.yml](../workflows/docs-sync-trigger.yml) | Dispatch docs-sync | `steps.detect.outputs.target` |
+| [docs-sync.yml](../workflows/docs-sync.yml) | Detect changed files | `inputs.target` |
+
+Do not put either expression back inside a `run:` block. GitHub expands expressions before the shell parses the script, so a crafted path would run as a command.
 
 [Back to top](#navigate)
 
@@ -539,7 +550,7 @@ flowchart TB
     F2X["intentional: primary loop guard"]:::fix
     F2E --> F2X
 
-    F3["github.event.before is all zeros\n(first push to dev)"]:::fail
+    F3["github.event.before is empty or all zeros\n(any dispatch with no target)"]:::fail
     F3 --> F3E["detect step falls back to HEAD~1"]:::effect
     F3X["intentional: avoids git diff crash"]:::fix
     F3E --> F3X
@@ -564,6 +575,10 @@ flowchart TB
     F7X["prompt forbids it; reviewer enforces"]:::fix
     F7E --> F7X
 
+    F8["Several source pushes merge\nwithin seconds of each other"]:::fail
+    F8 --> F8E["a pending trigger or sync run is cancelled\nits changed files are never synced"]:::effect
+    F8X["dispatch docs-sync.yml with target\nset to the missed paths"]:::fix
+    F8E --> F8X
 ```
 
 [Back to top](#navigate)
@@ -583,7 +598,7 @@ flowchart LR
     K4["Path filter"]:::k --- V4["workflows, actions, vitals, maintain.sh, config.sh, prompts, package.json"]:::v
     K5["Permissions"]:::k --- V5["contents/PR/issues: write"]:::v
     K6["Timeout"]:::k --- V6["30 minutes"]:::v
-    K7["Concurrency"]:::k --- V7["docs-sync, no cancel"]:::v
+    K7["Concurrency"]:::k --- V7["docs-sync, running job never cancelled,\nat most one pending run"]:::v
     K8["Identity"]:::k --- V8["llm-exe-bot[bot] via App token"]:::v
     K9["Model"]:::k --- V9["vars.ANTHROPIC_OPUS_LATEST or claude-opus-4-6"]:::v
     K10["Max turns"]:::k --- V10["80"]:::v
@@ -617,14 +632,17 @@ flowchart LR
     R1["Adversarial workflow file content<br/>could prompt-inject the agent"]:::risk
     R2["Agent has Bash + Write + Edit<br/>so could in theory touch source"]:::risk
     R3["Bot token over-scope<br/>could expand blast radius"]:::risk
+    R4["Changed file path contains shell syntax<br/>could run commands in a workflow step"]:::risk
 
     G1["Guard: only maintainers can merge to<br/>development. Adversarial content reaches<br/>the agent only via a maintainer-approved merge."]:::guard
     G2["Guard: prompt enforces scope in plain text;<br/>reviewer agent (read-only tools) reviews every<br/>doc-sync PR before merge."]:::guard
     G3["Guard: least-privilege permissions block.<br/>contents:write, PR:write, issues:write only.<br/>No id-token, no actions write."]:::guard
+    G4["Guard: both workflows pass the path list<br/>through env var TARGET, never as an<br/>expression inside a run block."]:::guard
 
     R1 -. blocked by .-> G1
     R2 -. blocked by .-> G2
     R3 -. blocked by .-> G3
+    R4 -. blocked by .-> G4
 ```
 
 Defense in depth:
@@ -635,6 +653,7 @@ Defense in depth:
 | Scope | Prompt explicitly forbids touching `.github/workflows/`, `.github/actions/`, `scripts/`, `src/`, `docs/`, `package.json`. |
 | Verification | Reviewer agent ([AGENT_REVIEW_PR_DEEP_DIVE.md](AGENT_REVIEW_PR_DEEP_DIVE.md)) reads every `agent/*` PR before merge. Its tool allowlist is read-only so it cannot be prompt-injected to make changes. |
 | Token scope | App-minted token with `contents`, `pull-requests`, and `issues` write. No `id-token`, no `actions`, no admin. |
+| Shell injection | Changed file paths reach the scripts through the `TARGET` environment variable in both workflows. See [section 7](#7-diff-detection-logic). |
 | Loop guards | See [section 3](#3-loop-prevention). |
 
 [Back to top](#navigate)

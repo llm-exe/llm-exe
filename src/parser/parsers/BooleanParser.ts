@@ -6,8 +6,11 @@ const BOOLEAN_VALUES = ["true", "false", "yes", "no", "y", "n", "1", "0"];
 const TRUTHY_VALUES = new Set(["true", "yes", "y", "1"]);
 const FALSY_VALUES = new Set(["false", "no", "n", "0"]);
 const MAX_ERROR_INPUT_EXCERPT_LENGTH = 500;
+// A hyphen, slash, apostrophe or "." between two word characters joins them
+// into one word, so "n/a", "y-axis", "false-positive", "1.5" and "y'all"
+// contain no token, while trailing punctuation as in "Yes." still ends one.
 const BOOLEAN_TOKEN_PATTERN =
-  /(?<![\p{L}\p{N}])(?:true|false|yes|no|y|n|1|0)(?![\p{L}\p{N}])/giu;
+  /(?<![\p{L}\p{N}_]|[\p{L}\p{N}_][-\u2010\u2011/'\u2019.])(?:true|false|yes|no|y|n|1|0)(?![\p{L}\p{N}_]|[-\u2010\u2011/'\u2019.][\p{L}\p{N}_])/giu;
 
 export type BooleanParserMatch = "exact" | "extract";
 
@@ -62,7 +65,7 @@ export class BooleanParser extends BaseParser<boolean> {
   parse(text: string, _attributes?: Record<string, any>) {
     if (typeof text !== "string") {
       throw new LlmExeError(
-        `Invalid input. Expected string. Received ${text === null ? "null" : typeof text}.`,
+        `Invalid input. Expected string. Received ${text === null ? "null" : Array.isArray(text) ? "array" : typeof text}.`,
         {
           code: "parser.invalid_input",
           context: {
@@ -70,7 +73,12 @@ export class BooleanParser extends BaseParser<boolean> {
             parser: "boolean",
             reason: "invalid_input_type",
             expected: "string",
-            received: text === null ? "null" : typeof text,
+            received:
+              text === null
+                ? "null"
+                : Array.isArray(text)
+                  ? "array"
+                  : typeof text,
           },
         },
       );
@@ -123,7 +131,7 @@ export class BooleanParser extends BaseParser<boolean> {
             reason: "ambiguous_boolean",
             expected: "one boolean value",
             match: this.match,
-            matchCount: values.length,
+            matchCount: matches.length,
             ...this.getInputErrorContext(text),
           },
         });

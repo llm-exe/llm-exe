@@ -2,7 +2,14 @@ import { useLlm } from "@/llm";
 import { createChatPrompt } from "@/prompt";
 import { createParser, createCustomParser } from "@/parser";
 import { createLlmExecutor, createLlmFunctionExecutor } from "@/executor";
-import { BaseLlCall, BaseLlmCall, ExecutorHookFunction } from "@/types";
+import {
+  BaseLlCall,
+  BaseLlmCall,
+  ExecutorHookFunction,
+  IChatMessages,
+  OutputResultContent,
+} from "@/types";
+import * as guards from "@/utils/guards";
 
 /**
  * Compile-time guarantees for the chain CLAUDE.md calls non-negotiable:
@@ -421,5 +428,129 @@ describe("per-event hook metadata", () => {
     executor.on("onComplete", onSuccess);
 
     expect(executor.hooks.onSuccess).toHaveLength(1);
+  });
+});
+
+describe("type inference: llm.call arguments (#1051)", () => {
+  const llm = useLlm("openai.chat-mock.v1", { mockResponse: "ok" });
+  const prompt = createChatPrompt<{ input: string }>("Say {{input}}");
+
+  it("rejects a prompt object passed without .format()", async () => {
+    const callLlm = () =>
+      // @ts-expect-error - pass prompt.format({...}), not the prompt object.
+      llm.call(prompt);
+    expect(typeof callLlm).toBe("function");
+  });
+
+  it("accepts formatted messages and strings", async () => {
+    const out = await llm.call(prompt.format({ input: "Hi" }));
+    expect(out.getResultText()).toBe("ok");
+    const fromString = await llm.call("Hi");
+    expect(fromString.getResultText()).toBe("ok");
+    assertType<Equal<typeof out, BaseLlmCall>>();
+  });
+
+  it("types the call parameters without any", () => {
+    type Messages = Parameters<typeof llm.call>[0];
+    assertType<Equal<Messages, string | IChatMessages>>();
+  });
+});
+
+describe("type inference: hasFunctionCall / hasToolCall narrowing (#1075)", () => {
+  const prompt = createChatPrompt<{ input: string }>("Say {{input}}");
+  const options = { functions: [], functionCall: "auto" as const };
+  const toolCall: OutputResultContent = {
+    type: "function_use",
+    functionId: "call-1",
+    name: "getWeather",
+    input: {},
+  };
+  const text: OutputResultContent = { type: "text", text: "Hi" };
+
+  it("narrows both branches for a number parser", async () => {
+    const result = await createLlmFunctionExecutor({
+      llm: useLlm("openai.chat-mock.v1", { mockResponse: "42" }),
+      prompt,
+      parser: createParser("number"),
+    }).execute({ input: "Hi" }, options);
+
+    if (guards.hasFunctionCall(result)) {
+      assertType<Equal<typeof result, OutputResultContent[]>>();
+      throw new Error("expected the text path");
+    } else {
+      assertType<Equal<typeof result, number>>();
+      expect(result).toBe(42);
+    }
+  });
+
+  it("narrows both branches for the default string parser", async () => {
+    const result = await createLlmFunctionExecutor({
+      llm: useLlm("openai.chat-mock.v1", { mockResponse: "hello" }),
+      prompt,
+    }).execute({ input: "Hi" }, options);
+
+    if (guards.hasToolCall(result)) {
+      assertType<Equal<typeof result, OutputResultContent[]>>();
+      throw new Error("expected the text path");
+    } else {
+      assertType<Equal<typeof result, string>>();
+      expect(result).toBe("hello");
+    }
+  });
+
+  it("narrows both branches for a parser that also returns an array", async () => {
+    const result = await createLlmFunctionExecutor({
+      llm: useLlm("openai.chat-mock.v1", { mockResponse: "- a\n- b" }),
+      prompt,
+      parser: createParser("listToArray"),
+    }).execute({ input: "Hi" }, options);
+
+    if (guards.hasFunctionCall(result)) {
+      assertType<Equal<typeof result, OutputResultContent[]>>();
+      throw new Error("expected the text path");
+    } else {
+      assertType<Equal<typeof result, string[]>>();
+      expect(result).toEqual(["a", "b"]);
+    }
+  });
+
+  it("does not claim that every item is a function call", () => {
+    const names: string[] = [];
+    const collect = (result: string | OutputResultContent[]) => {
+      if (guards.hasFunctionCall(result)) {
+        for (const item of result) {
+          assertType<Equal<typeof item, OutputResultContent>>();
+          if (guards.isFunctionCall(item)) {
+            names.push(item.name);
+          }
+        }
+      }
+    };
+
+    collect([text, toolCall]);
+    collect("plain text");
+    expect(names).toEqual(["getWeather"]);
+  });
+
+  it("keeps the else branch usable when the input is already a content array", () => {
+    const countText = (content: OutputResultContent[]) => {
+      if (guards.hasFunctionCall(content)) {
+        return 0;
+      }
+      assertType<Equal<typeof content, OutputResultContent[]>>();
+      return content.length;
+    };
+    const countOptional = (content?: OutputResultContent[]) => {
+      if (guards.hasToolCall(content)) {
+        return 0;
+      }
+      assertType<Equal<typeof content, OutputResultContent[] | undefined>>();
+      return content?.length;
+    };
+
+    expect(countText([text])).toBe(1);
+    expect(countText([text, toolCall])).toBe(0);
+    expect(countOptional([text])).toBe(1);
+    expect(countOptional()).toBeUndefined();
   });
 });

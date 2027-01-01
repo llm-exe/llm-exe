@@ -3,9 +3,10 @@ import { Dialogue } from "./dialogue";
 import { BaseStateItem } from "./item";
 
 export abstract class BaseState {
-  public dialogues: { [key in string]: Dialogue } = {};
+  // No prototype, so names like "constructor" are not found until they are added.
+  public dialogues: { [key in string]: Dialogue } = Object.create(null);
   public attributes: Record<string, any> = {};
-  public context: Record<string, BaseStateItem<any>> = {};
+  public context: Record<string, BaseStateItem<any>> = Object.create(null);
 
   constructor() {}
 

@@ -34,6 +34,28 @@ The object that you pass to `prompt.format` (or `.execute` when a prompt is part
 
 For advanced uses and working with custom helpers/partials, [see here](/prompt/advanced).
 
+### HTML Escaping
+
+Templates use Handlebars' default escaping, so <code v-pre>{{variable}}</code> HTML-escapes quotes, `&`, `<` and `>` in the value. Use triple braces to send the text exactly as written:
+
+```ts
+const input = { question: "What's 1 < 2?" };
+
+createChatPrompt("{{question}}").format(input);
+// content: "What&#x27;s 1 &lt; 2?"
+
+createChatPrompt("{{{question}}}").format(input);
+// content: "What's 1 < 2?"
+```
+
+To turn escaping off for every variable in a prompt, pass `noEscape: true` in the [prompt options](#prompt-options):
+
+```ts
+const prompt = createChatPrompt("{{question}}", { noEscape: true });
+```
+
+Messages added with `addChatHistoryPlaceholder` are not escaped.
+
 ## Validating Template Inputs
 
 Prompts can validate that required template variables and helpers are available before rendering. Use `prompt.validate(input)` directly, or set `validateInput: "strict"` / `"warn"` on a prompt to check calls to `format()`.
@@ -49,6 +71,7 @@ See [Prompt Validation](/prompt/validation).
 | `helpers` | `{ name: string; handler: function }[]` | `[]` | Handlebars helpers that only this prompt can use. See [Custom Helpers and Partials](/prompt/advanced). |
 | `partials` | `{ name: string; template: string }[]` | `[]` | Handlebars partials that only this prompt can use. |
 | `validateInput` | `false \| "strict" \| "warn"` | `false` | Checks the `format()` input against the template's variables before rendering. See [Prompt Validation](/prompt/validation). |
+| `noEscape` | `boolean` | `false` | Set to `true` to insert <code v-pre>{{variable}}</code> values without HTML escaping. See [HTML Escaping](#html-escaping). |
 | `preFilters` | `((prompt: string) => string)[]` | `[]` | Functions that run on each message's raw template **before** rendering. |
 | `postFilters` | `((prompt: string) => string)[]` | `[]` | Functions that run on the rendered output **after** rendering. |
 | `replaceTemplateString` | `(...args: any[]) => string` | built-in Handlebars renderer | Replaces the renderer `format()` uses. Advanced; you rarely need it. |

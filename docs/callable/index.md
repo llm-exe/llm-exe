@@ -17,10 +17,10 @@ Use `createCallableExecutor` to wrap a handler function or an existing executor.
 |----------|------|----------|-------------|
 | `name` | `string` | Yes | Unique name used to look up and invoke the function |
 | `description` | `string` | Yes | Description of what the function does (shown to the LLM) |
-| `input` | `string` | Yes | JSON-stringified schema describing the expected input shape |
-| `handler` | `function \| BaseExecutor` | No | The function to execute, or an existing executor instance |
-| `parameters` | `Record<string, any>` | No | Additional static parameters passed alongside the input |
-| `attributes` | `Record<string, any>` | No | Metadata attributes returned with the result |
+| `input` | `string` | Yes | Text description of the expected input, for your own use (for example, when you list tools in a prompt). It is not sent as the tool's schema |
+| `handler` | `function \| BaseExecutor` | Yes | The function to execute, or an existing executor instance. The type marks it optional, but leaving it out throws `callable.invalid_handler` |
+| `parameters` | `Record<string, any>` | No | JSON Schema object for the tool's arguments. This is what the model sees when you pass the callable in `functions`. Without it, the model is told the tool takes no arguments |
+| `attributes` | `Record<string, any>` | No | Your own metadata, readable as `.attributes` on the callable. It is not added to the result of a call |
 | `visibilityHandler` | `function` | No | Controls whether this function is visible in a given context |
 | `validateInput` | `function` | No | Validates input before execution |
 
@@ -31,12 +31,14 @@ import { createCallableExecutor, createLlmExecutor, useLlm, createChatPrompt, cr
 const searchCallable = createCallableExecutor({
   name: "searchInternet",
   description: "Search the internet for information",
-  input: JSON.stringify({
+  input: "The search query",
+  parameters: {
     type: "object",
     properties: {
       query: { type: "string", description: "The search query" },
     },
-  }),
+    required: ["query"],
+  },
   handler: async (input: { query: string }) => {
     // your search logic here
     return { results: [`Result for: ${input.query}`] };
@@ -53,12 +55,14 @@ const summarizeExecutor = createLlmExecutor({
 const summarizeCallable = createCallableExecutor({
   name: "summarize",
   description: "Summarize the given text",
-  input: JSON.stringify({
+  input: "The text to summarize",
+  parameters: {
     type: "object",
     properties: {
       input: { type: "string", description: "Text to summarize" },
     },
-  }),
+    required: ["input"],
+  },
   handler: summarizeExecutor,
 });
 ```
@@ -81,7 +85,8 @@ executors.hasFunction("searchInternet"); // true
 // Get a function by name
 const fn = executors.getFunction("searchInternet");
 
-// Call a function by name — input is parsed from a JSON string
+// Call a function by name. A string that starts with `{` is parsed as JSON,
+// and invalid JSON is an error. Any other string is passed as { input: "<string>" }.
 const result = await executors.callFunction(
   "searchInternet",
   JSON.stringify({ query: "llm-exe docs" })
@@ -92,6 +97,33 @@ const result = await executors.callFunction(
 const allFunctions = executors.getFunctions();
 ```
 
+### Passing callables as tools
+
+Pass `getFunctions()` as the `functions` option of a [tool calling executor](/executor/openai-functions). The model receives each callable's `name`, `description` and `parameters`:
+
+```ts
+import { createLlmFunctionExecutor, guards } from "llm-exe";
+
+const assistant = createLlmFunctionExecutor({
+  llm: useLlm("openai.gpt-6-luna", { effort: "none" }),
+  prompt: createChatPrompt<{ question: string }>("{{{question}}}"),
+});
+
+const reply = await assistant.execute(
+  { question: "What is llm-exe?" },
+  { functions: executors.getFunctions(), functionCall: "auto" }
+);
+
+if (guards.hasFunctionCall(reply)) {
+  for (const item of reply) {
+    if (guards.isFunctionCall(item)) {
+      // callFunction takes a string, so stringify the parsed arguments
+      await executors.callFunction(item.name, JSON.stringify(item.input));
+    }
+  }
+}
+```
+
 ### Optional features
 
 **Visibility handler** — conditionally show/hide functions based on context:
@@ -100,12 +132,14 @@ const allFunctions = executors.getFunctions();
 const adminCallable = createCallableExecutor({
   name: "deleteUser",
   description: "Delete a user account",
-  input: JSON.stringify({
+  input: "The ID of the user to delete",
+  parameters: {
     type: "object",
     properties: {
       userId: { type: "string", description: "The ID of the user to delete" },
     },
-  }),
+    required: ["userId"],
+  },
   handler: async (input: { userId: string }) => { /* ... */ },
   visibilityHandler: (input, context, attributes) => {
     return attributes?.role === "admin";
@@ -122,14 +156,16 @@ const visible = executors.getVisibleFunctions(input, { role: "admin" });
 const callable = createCallableExecutor({
   name: "sendEmail",
   description: "Send an email",
-  input: JSON.stringify({
+  input: "The recipient, subject and body of the email",
+  parameters: {
     type: "object",
     properties: {
       to: { type: "string", description: "Recipient email address" },
       subject: { type: "string", description: "Email subject line" },
       body: { type: "string", description: "Email body content" },
     },
-  }),
+    required: ["to", "subject", "body"],
+  },
   handler: async (input: { to: string; subject: string; body: string }) => { /* ... */ },
   validateInput: async (input) => {
     if (!input.to) {
@@ -146,6 +182,8 @@ const validation = await executors.validateFunctionInput(
 // validation: { result: false, attributes: { error: "Missing 'to' field" } }
 ```
 
+`callFunction` runs `validateInput` for you before the handler. If validation fails, it returns the validation error message (here `"Missing 'to' field"`) and the handler doesn't run. Call `validateFunctionInput` yourself only when you want the validation result without running the handler.
+
 ### Callable Errors
 
 Callable executor failures use structured `LlmExeError` codes:
@@ -155,16 +193,41 @@ Callable executor failures use structured `LlmExeError` codes:
 | `callable.invalid_handler` | The callable was created without a valid function or executor handler |
 | `callable.handler_not_found` | `useExecutors` could not find a callable with the requested name |
 | `callable.validation_failed` | Callable input validation failed |
+| `callable.invalid_input` | The string input starts with `{` but is not valid JSON |
 
 Use `isLlmExeError` to check callable failure codes.
 
 ```ts
+import { createCallableExecutor, isLlmExeError } from "llm-exe";
+
 try {
-  await executors.callFunction("sendEmail", input);
+  // no handler, so this throws
+  createCallableExecutor({
+    name: "sendEmail",
+    description: "Send an email",
+    input: "{}",
+  });
 } catch (error) {
-  if (isLlmExeError(error, "callable.handler_not_found")) {
-    // Ask the model to choose one of the available functions.
+  if (isLlmExeError(error, "callable.invalid_handler")) {
+    console.error(error.context?.functionName); // "sendEmail"
   }
+}
+```
+
+::: warning `callFunction` does not throw
+If the function doesn't exist or its handler throws, `callFunction` resolves to the error message as a plain string, even though its declared return type is `{ result, attributes }`. A `try/catch` around it won't see the error. `validateFunctionInput` doesn't throw either: it returns `{ result: false, attributes: { error } }`.
+:::
+
+Check for a missing function with `hasFunction`, and for a failed call with `typeof`:
+
+```ts
+if (!executors.hasFunction(name)) {
+  // Ask the model to choose one of the available functions.
+}
+
+const response = await executors.callFunction(name, input);
+if (typeof response === "string") {
+  // The call failed, and `response` is the error message.
 }
 ```
 

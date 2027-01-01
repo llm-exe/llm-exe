@@ -101,7 +101,7 @@ export abstract class BaseExecutor<
   }
 
   abstract handler(
-    input: I,
+    input: HI,
     _options?: any,
     _context?: ExecutionContext<I, O>
   ): Promise<any>;

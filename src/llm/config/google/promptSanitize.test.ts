@@ -83,6 +83,9 @@ describe("googleGeminiPromptSanitize", () => {
   });
 
   it("should return the single user message and system message moved to system message input", () => {
+    (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
+      (msg) => ({ role: msg.role, parts: [{ text: msg.content }] })
+    );
     const out = {};
     googleGeminiPromptSanitize(
       [{ role: "system", content: "Hello World", }, { role: "user", content: "User message" }],
@@ -98,7 +101,7 @@ describe("googleGeminiPromptSanitize", () => {
 
   it("should map the array of messages using googleGeminiPromptMessageCallback if _messages is a non-empty array", () => {
     (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
-      (msg) => ({ ...msg, processed: true })
+      (msg) => ({ role: msg.text, parts: [] })
     );
     const mockArray = [{ text: "msg1" }, { text: "msg2" }] as any;
     const result = googleGeminiPromptSanitize(mockArray, {}, {});
@@ -111,8 +114,8 @@ describe("googleGeminiPromptSanitize", () => {
       mockArray[1], 1, mockArray
     );
     expect(result).toEqual([
-      { text: "msg1", processed: true },
-      { text: "msg2", processed: true },
+      { role: "msg1", parts: [] },
+      { role: "msg2", parts: [] },
     ]);
   });
 
@@ -223,5 +226,25 @@ describe("googleGeminiPromptSanitize", () => {
       });
       expect(result).toHaveLength(1);
     });
+  });
+
+  // Bug (#1114): only a single system message is turned into a user message.
+  // With two or more, all of them move to system_instruction and nothing is
+  // left to answer. Change to `it` once fixed.
+  it.failing("keeps at least one message when all messages are system messages", () => {
+    (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
+      (msg) => ({ role: msg.role, parts: [{ text: msg.content }] })
+    );
+
+    const result = googleGeminiPromptSanitize(
+      [
+        { role: "system", content: "System 1" },
+        { role: "system", content: "System 2" },
+      ],
+      {},
+      {}
+    );
+
+    expect(result.length).toBeGreaterThan(0);
   });
 });

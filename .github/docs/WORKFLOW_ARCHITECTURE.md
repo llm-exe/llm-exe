@@ -215,10 +215,10 @@ Every workflow, every event it accepts, every cron expression, and every job-lev
 | `tests.yml` | yes, no inputs | none | `pull_request` on `main` only | none | `push` on `main` (to produce a Coveralls upload tagged for `main` so the docs-site badge renders); bypass when head branch is `bump-version-branch` |
 | `test-package.yml` | yes, no inputs | none | none | none | guarded by `gregreindel` actor check on dispatch |
 | `pack-package.yml` | yes, no inputs | none | `pull_request` `closed` on `development` (skips `bump-version-branch`) | none | none |
-| `cache-cleanup.yml` | yes, with `branch` optional input | none | `pull_request` `closed` | `published` | none |
+| `cache-cleanup.yml` | yes, with `branch` optional input | none | `pull_request` `closed`; job skips fork PRs (no secrets, read-only token) | `published` | none |
 | `update-prs-with-development.yml` | yes, no inputs | none (cron removed) | none | none | skips draft PRs |
 | `check-semantic-versioning.yml` | no | none | `pull_request` on `main` only | none | none |
-| `draft-main-pr.yml` | no | none | `pull_request` `closed` on `development` (skips `bump-version-branch` head) | `published` | none |
+| `draft-main-pr.yml` | no | none | none | `published` | `push` on `development`; runs serialized by the `release-draft-pr` concurrency group, no skip gate |
 | `create-draft-release.yml` | yes, no inputs | none | `pull_request` `closed` on `main` (only when `merged == true`) | none | none |
 | `auto-merge-main-pr.yml` | no | none | `pull_request` `ready_for_review` or `synchronize` on `main` | none | `workflow_run` on `Release / Check Semver` completion |
 | `publish-release.yml` | yes, no inputs (requires `gregreindel` actor) | none | none | `published` (must target `main`) | none |
@@ -238,6 +238,7 @@ Every workflow, every event it accepts, every cron expression, and every job-lev
 | `check-semantic-versioning.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
 | `tests.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
 | `test-package.yml` | `${{ github.workflow }}-${{ github.ref }}` | true |
+| `draft-main-pr.yml` | `release-draft-pr` | false |
 | `docs-sync.yml` | `docs-sync` | false |
 | `docs-sync-trigger.yml` | `docs-sync-trigger` | false |
 | `vitals.yml` | `vitals` | true |
@@ -263,7 +264,7 @@ Every system outside this repository that one or more workflows depend on at run
 | Microsoft Graph (`graph.microsoft.com/v1.0/users/<sender>/sendMail`) | `agent-digest.yml` | Client-credentials OAuth2 flow against `login.microsoftonline.com/<AZURE_TENANT_ID>/oauth2/v2.0/token` with `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, scope `https://graph.microsoft.com/.default` | Sends the weekly HTML digest to the marketing distribution list. |
 | Provider documentation sites | `scout` agent inside `agent-run.yml` | Anonymous HTTPS | Detects new and deprecated LLM models. URLs are hard-coded in `scripts/agents/prompts/scout.md`. |
 | Coveralls | `tests.yml` | `coverallsapp/github-action@v1` token resolution | Uploads coverage for the Node 24 matrix leg only. |
-| `gh` CLI extension `actions/gh-actions-cache` | `cache-cleanup.yml` | Bot token | Lists and deletes Actions cache entries by ref. |
+| `gh` CLI extension `actions/gh-actions-cache` | `cache-cleanup.yml` | Job `GITHUB_TOKEN` (`actions: write`) | Lists and deletes Actions cache entries by ref. |
 | `llm-exe/github-action@v1` Marketplace action | `test-github-action.yml` | `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` env vars | Runs a smoke test of the external llm-exe GitHub Action with a real LLM call. |
 
 ---
@@ -312,7 +313,7 @@ Minimum scopes required by `llm-exe-bot[bot]`:
 - contents: write
 - issues: write
 - pull-requests: write
-- actions: write (for cache cleanup only)
+- actions: write (to dispatch workflows, for example `docs-sync-trigger.yml` starting `docs-sync.yml`)
 - id-token: write
 - workflows: write (only if any agent edits files under `.github/workflows/`; this is generally avoided)
 - metadata: read
@@ -349,7 +350,7 @@ The minimal tree, annotated with why each path exists. A replica must reproduce 
 │   │   ├── cache-cleanup.yml             deletes Actions caches scoped to PR ref, branch ref, tag ref
 │   │   ├── update-prs-with-development.yml dispatch-only rebase of every non-draft open PR against development
 │   │   ├── check-semantic-versioning.yml  blocks PRs to main whose package.json version is not greater than latest v* tag
-│   │   ├── draft-main-pr.yml             on PR closed to development or on release published: bumps patch if package.json is behind, creates or updates a draft PR from development to main
+│   │   ├── draft-main-pr.yml             on push to development or on release published: bumps patch if package.json is behind, creates or updates a draft PR from development to main
 │   │   ├── create-draft-release.yml      on PR merged to main: wipes existing drafts and creates a fresh draft release
 │   │   ├── auto-merge-main-pr.yml        on Release / Check Semver success or PR sync: waits for checks, merges development to main with admin merge
 │   │   ├── publish-release.yml           on release published from main: npm publish (stable script for no-suffix versions, --tag $CHANNEL for any -beta.X / -rc.X / -alpha.X pre-release; refuses pre-releases with no alphabetic channel); on failure reverts release to draft and re-attaches a warning banner
@@ -677,7 +678,7 @@ Three jobs: `gate`, `find-issues`, `run-coder` (matrix).
 `find-issues` job filters using `gh issue list ... --json number,labels` plus `jq`. The selection rule, in plain English:
 
 1. Candidate issues are those with at least one label in `{bug, enhancement, agent-ok}` and no label in `{breaking, needs-discussion, on-hold}`.
-2. Compute a `claimed` set by scanning open bot PRs for `closes #N`, `fixes #N`, or `resolves #N` (case-insensitive) in title or body.
+2. Compute a `claimed` set by scanning all open PRs, from any author, for `closes #N`, `fixes #N`, or `resolves #N` (case-insensitive) in title or body.
 3. Subtract `claimed` from candidates.
 4. Cap at 5 issues.
 
@@ -797,8 +798,8 @@ This is the only place real provider keys are used. It exists so the maintainer 
 
 | Field | Value |
 |-------|-------|
-| Triggers | `pull_request` `closed`, `release` `published`, dispatch with optional `branch` input |
-| Auth | App token (cache deletion needs write to Actions) |
+| Triggers | `pull_request` `closed` (same-repo PRs only: a fork PR's run has no secrets and a read-only token), `release` `published`, dispatch with optional `branch` input |
+| Auth | Job `GITHUB_TOKEN` with `actions: write`, the only permission the workflow requests. No App token. |
 | Behavior | Resolves three refs: `pr_ref` (`refs/pull/<N>/merge` on PR events), `branch_ref` (head ref on PR, target commitish on release, input or current ref on dispatch), and `tag_ref` (`refs/tags/<tag>` on release). For each non-empty ref it lists caches with `gh actions-cache list -B <ref> -L 100`, deduplicates keys, and deletes them. The `development` branch is explicitly skipped. |
 
 ### 9.11. `update-prs-with-development.yml` - On-demand rebase nudger
@@ -821,7 +822,7 @@ This is the only place real provider keys are used. It exists so the maintainer 
 
 ### 9.13. `draft-main-pr.yml` - Maintains the development -> main PR
 
-This is the most procedural workflow in the repo. It runs on every PR closed to `development` (except the version-bump PR) and on every release published.
+This is the most procedural workflow in the repo. It runs on every push to `development` and on every release published. The version-bump merge is a push too; its run finds the version already ahead of the tag and only refreshes the draft PR. Runs are serialized by the `release-draft-pr` concurrency group. Merged PR titles go to a file in `RUNNER_TEMP`, never to `GITHUB_ENV`.
 
 ```mermaid
 flowchart LR
@@ -914,6 +915,39 @@ This workflow is standalone: it does not interact with any other workflow in the
 | Security note | The workflow's header comment explicitly states it does not consume any user-controlled `github.event.*` input inside `run:` blocks, which is why the `pull_request` trigger (not `pull_request_target`) is safe with only `contents: read`. The URL list and Pa11y config live under `.github/a11y/`, which is repo-owned. |
 
 This workflow is standalone like `test-github-action.yml`: it does not interact with any other workflow in the repo. It exists so the maintainer can verify the published docs site stays accessible.
+
+### 9.20. `docs-sync-trigger.yml` - Push detector for docs-sync
+
+| Field | Value |
+|-------|-------|
+| Trigger | `push` to `development` on `.github/workflows/**`, `.github/actions/**`, `.github/vitals/**`, `scripts/maintain.sh`, `scripts/agents/config.sh`, `scripts/agents/prompts/**`, `package.json`. Docs and agent logs are left out so doc PRs do not retrigger it. |
+| Permissions | `contents: read`; the dispatch uses the `llm-exe-bot[bot]` App token |
+| Concurrency | `docs-sync-trigger`, `cancel-in-progress: false` |
+| Behavior | Diffs `github.event.before` against `HEAD` for those paths and, if anything changed, dispatches `docs-sync.yml` on `development` with the comma-separated list as `target`. |
+| Known limit | A concurrency group holds one pending run. In a burst of merges GitHub cancels the older pending run, and that push's files are not synced. |
+
+### 9.21. `docs-sync.yml` - Keeps the deep dives in sync
+
+| Field | Value |
+|-------|-------|
+| Trigger | `workflow_dispatch` with `target` (string) and `full_refresh` (boolean, default false). Usually dispatched by `docs-sync-trigger.yml`. |
+| Permissions | `contents: write`, `pull-requests: write`, `issues: write` |
+| Timeout | 30 minutes for the job; the prompt gives the agent a 10-minute budget |
+| Concurrency | `docs-sync`, `cancel-in-progress: false` |
+| Agent | `claude-code-action@v1`, `--max-turns 80`, model `vars.ANTHROPIC_OPUS_LATEST` or `claude-opus-4-6`, tools `Bash,Read,Write,Edit,Glob,Grep,WebFetch` |
+| Behavior | Resolves the changed file list, builds the prompt from `scripts/agents/prompts/docs-sync.md`, and runs the agent on `agent/docs-sync/<YYYY-MM-DD>`. Exits without an agent run when the list is empty. |
+| Output | Draft PR to `development` touching only `.github/docs/`, plus a run log. No PR when nothing is out of date. |
+
+### 9.22. `vitals.yml` - Refreshes AUTOMATION.md
+
+| Field | Value |
+|-------|-------|
+| Trigger | Cron `0 8 * * *` plus `workflow_dispatch`. The job skips when the actor is `llm-exe-bot[bot]`, unless dispatched. |
+| Permissions | `contents: write`, `pull-requests: read`, `issues: read` |
+| Timeout | 10 minutes |
+| Concurrency | `vitals`, `cancel-in-progress: true` |
+| Behavior | Runs `.github/vitals/generate.sh AUTOMATION.md` on `development` and commits directly to that branch if the file changed. A failed push is rebased and retried once. No LLM call. |
+| Commit message | `chore: refresh automation vitals`, never with `[skip ci]`: the commit becomes the head of the `development` to `main` PR, and `[skip ci]` would stop its required checks from reporting. |
 
 ---
 

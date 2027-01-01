@@ -124,6 +124,20 @@ describe("bedrock configuration", () => {
       expect(body.max_tokens).toBe(10000);
     });
 
+    it.each([
+      "global.anthropic.claude-opus-5-6",
+      "global.anthropic.claude-sonnet-5-6",
+    ])("keeps effort high + adaptive and drops top_p for %s", (model) => {
+      const body = bodyWith(model, { effort: "high", topP: 0.97 }, [
+        "effort",
+        "topP",
+      ]);
+      expect(body.output_config).toEqual({ effort: "high" });
+      expect(body.thinking).toEqual({ type: "adaptive" });
+      expect(body.max_tokens).toBe(10000);
+      expect(body.top_p).toBeUndefined();
+    });
+
     it("drops top_p for a 4.7+/5 model (Bedrock 400s on sampling params there)", () => {
       const body = bodyWith(
         "us.anthropic.claude-opus-4-8",

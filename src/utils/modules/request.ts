@@ -7,11 +7,26 @@ import {
   parseProviderErrorGeneric,
   safeProviderString,
 } from "@/errors";
-import { safeRequestUrl } from "./redactSecrets";
+import { redactSecrets, safeRequestUrl } from "./redactSecrets";
 
 export interface ApiRequestResponse<T> {
   data: T;
   headers: Record<string, string>;
+}
+
+function scrubErrorMessage(error: Error): void {
+  const rawMessage = error.message;
+  const safeMessage = redactSecrets(rawMessage);
+  if (safeMessage === rawMessage) return;
+  try {
+    error.message = safeMessage;
+    if (typeof error.stack === "string") {
+      error.stack = error.stack.split(rawMessage).join(safeMessage);
+    }
+  } catch {
+    // A frozen error can't be scrubbed. The LlmExeError thrown in its place
+    // still carries only the redacted message and URL.
+  }
 }
 
 export function headersToRecord(headers: Headers): Record<string, string> {
@@ -27,7 +42,7 @@ export function headersToRecord(headers: Headers): Record<string, string> {
  *
  * Returns the parsed body plus response headers. Throws an `LlmExeError` with
  * code `request.invalid_url` for URL validation failures and
- * `request.http_error` for fetch failures and non-OK HTTP responses. Non-OK
+ * `request.http_error` for fetch failures, unreadable bodies and non-OK responses. Non-OK
  * responses preserve `status`, `statusText`, `url`, safe `responseHeaders`,
  * scrubbed `providerErrorBody` / `providerErrorRaw`, and a normalized
  * `providerError` in context. The thrown error stays generic — callers
@@ -62,8 +77,16 @@ export async function apiRequest<T extends Record<string, any> | null>(
   try {
     response = await fetch(url, finalOptions);
   } catch (fetchError) {
+    // fetch rejects a URL with userinfo before any network call, and its
+    // message echoes that URL, credentials included. The error stays
+    // reachable as `cause`, which toJSON and console.error print, so scrub it
+    // in place instead of replacing it (callers may read its code or type).
+    if (fetchError instanceof Error) {
+      scrubErrorMessage(fetchError);
+    }
     /* istanbul ignore next */
-    const innerMsg = fetchError instanceof Error ? fetchError.message : "Error";
+    const innerMsg =
+      fetchError instanceof Error ? redactSecrets(fetchError.message) : "Error";
     // URL may contain credentials in the query string (Google's ?key=...,
     // AWS Sig v4 query auth, OAuth tokens). Scrub once and use this everywhere
     // the URL goes into a thrown error's message or context.
@@ -162,16 +185,21 @@ export async function apiRequest<T extends Record<string, any> | null>(
   const contentType = response.headers.get("content-type");
   const headers = headersToRecord(response.headers);
 
-  if (contentType?.includes("application/json")) {
-    const responseData = await response.json();
-    return { data: responseData as T, headers };
+  try {
+    // Keep successful non-JSON responses as text for backward compatibility.
+    const data = contentType?.includes("application/json")
+      ? await response.json()
+      : await response.text();
+    return { data, headers };
+  } catch (cause) {
+    const safeUrl = safeRequestUrl(url);
+    throw new LlmExeError(
+      `Could not read the response body from ${safeUrl}. Check the connection and response format.`,
+      {
+        code: "request.http_error",
+        context: { operation: "apiRequest", url: safeUrl, status: response.status },
+        cause,
+      }
+    );
   }
-
-  // Handle non-JSON responses as text for backward compatibility.
-  // Callers expecting objects should handle string responses appropriately.
-  const responseData = await response.text();
-  return {
-    data: responseData as unknown as T,
-    headers,
-  };
 }

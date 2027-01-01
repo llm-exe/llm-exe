@@ -30,6 +30,8 @@ beforeEach(() => {
           finish_reason: "stop",
         },
       ],
+      // Anthropic-shaped body, for the tests that call Claude providers.
+      content: [{ type: "text", text: '{"name":"Ada"}' }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     },
     headers: {},
@@ -65,6 +67,60 @@ it("supports extraBody on providers outside the OpenAI-compatible helper", async
     extraBody: { metadata: { user_id: "user-1" } },
   }).call("Hi");
   expect(requestBody().metadata).toEqual({ user_id: "user-1" });
+});
+
+// A caller's explicit raw fields win over mapped options. These tests exercise
+// the outgoing request, not just the provider mapper.
+const forcedToolOptions = {
+  functionCall: "any" as const,
+  functions: [
+    {
+      name: "lookup",
+      description: "Look up a value",
+      parameters: { type: "object", properties: {} },
+    },
+  ],
+};
+
+it("allows raw Anthropic tool_choice to replace a forced choice", async () => {
+  await useLlm("anthropic.chat.v1", {
+    model: "claude-opus-5-5",
+    extraBody: { tool_choice: { type: "auto" } },
+  }).call("Hi", forcedToolOptions);
+  expect(requestBody().tool_choice).toEqual({ type: "auto" });
+  expect(requestBody().tools).toMatchObject([{ name: "lookup" }]);
+});
+
+it("validates forced Anthropic tool use against the effective body model", async () => {
+  await useLlm("anthropic.chat.v1", {
+    model: "claude-opus-5-5",
+    extraBody: { model: "claude-opus-5" },
+  }).call("Hi", forcedToolOptions);
+  expect(requestBody()).toMatchObject({
+    model: "claude-opus-5",
+    tool_choice: { type: "any" },
+  });
+});
+
+it("rejects forced Anthropic tool use when the raw body selects an unsupported model", async () => {
+  await expect(
+    useLlm("anthropic.chat.v1", {
+      model: "claude-opus-5",
+      extraBody: { model: "claude-opus-5-5" },
+    }).call("Hi", forcedToolOptions),
+  ).rejects.toMatchObject({ code: "configuration.incompatible_options" });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("validates Bedrock forced tool use against the URL model, not the body", async () => {
+  await expect(
+    useLlm("amazon:anthropic.chat.v1", {
+      model: "us.anthropic.claude-opus-5-5-v1:0",
+      awsRegion: "us-east-1",
+      extraBody: { model: "claude-opus-5" },
+    }).call("Hi", forcedToolOptions),
+  ).rejects.toMatchObject({ code: "configuration.incompatible_options" });
+  expect(request).not.toHaveBeenCalled();
 });
 
 it.each(["custom.chat.v1", "deepseek.chat.v1"])(

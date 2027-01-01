@@ -1,4 +1,9 @@
-import { IChatMessageRole } from "./chat";
+import { IChatMessageRole, IChatMessages } from "./chat";
+import type {
+  ExecutionContext,
+  GenericFunctionCall,
+  LlmExecutorWithFunctionsOptions,
+} from "./functions";
 import { PromptType } from "./prompt";
 
 interface OutputOpenAIChatChoiceBase {
@@ -228,6 +233,7 @@ interface OutputGoogleGeminiChatChoiceBase {
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
   finishReason:
@@ -274,6 +280,7 @@ export interface OutputGoogleGeminiChatChoiceFunction
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
 }
@@ -351,6 +358,8 @@ export interface OutputResultsFunction extends OutputResultsBase {
 
   // new
   functionId: string;
+  /** Gemini only: must go back with this call on the next request. */
+  thoughtSignature?: string;
 }
 
 export type OutputResultContent = OutputResultsText | OutputResultsFunction;
@@ -544,7 +553,8 @@ export interface OpenAiRequest extends Omit<GenericLLm, "effort"> {
   /**
    * Maps to `reasoning_effort` on gpt-5 / o-series models. `"none"` is the
    * only value under which gpt-5.1+ accept `temperature` / `topP`; the
-   * original gpt-5 / gpt-5-mini / gpt-5-nano reject `"none"`.
+   * original gpt-5 / gpt-5-mini / gpt-5-nano and the GPT-6 astra / sol models
+   * reject `"none"`.
    */
   effort?: "none" | "minimal" | "low" | "medium" | "high";
   model: string;
@@ -677,7 +687,16 @@ export type AllUseLlmOptions = AllLlm & {
   "openai.gpt-6-astra": {
     input: Omit<OpenAiRequest, "model">;
   };
+  "openai.gpt-6.3-astra": {
+    input: Omit<OpenAiRequest, "model">;
+  };
   "openai.gpt-6.1-sol": {
+    input: Omit<OpenAiRequest, "model">;
+  };
+  "openai.gpt-6.2-sol": {
+    input: Omit<OpenAiRequest, "model">;
+  };
+  "openai.gpt-6.1-terra": {
     input: Omit<OpenAiRequest, "model">;
   };
   "openai.gpt-6-luna": {
@@ -735,10 +754,21 @@ export type AllUseLlmOptions = AllLlm & {
   };
 
   // Anthropic - Claude Fable 5 models
+  "anthropic.claude-fable-5-2": {
+    input: Omit<AnthropicRequest, "model">;
+  };
   "anthropic.claude-fable-5-1": {
     input: Omit<AnthropicRequest, "model">;
   };
   "anthropic.claude-fable-5": {
+    input: Omit<AnthropicRequest, "model">;
+  };
+
+  // Anthropic - Claude 5.6 models
+  "anthropic.claude-opus-5-6": {
+    input: Omit<AnthropicRequest, "model">;
+  };
+  "anthropic.claude-sonnet-5-6": {
     input: Omit<AnthropicRequest, "model">;
   };
 
@@ -977,7 +1007,17 @@ export interface BaseRequest<_T extends Record<string, any>> {
 }
 
 export interface BaseLlm<_T extends BaseLlmCall = BaseLlmCall>
-  extends BaseRequest<_T> {}
+  extends BaseRequest<_T> {
+  /**
+   * Sends already-formatted messages to the provider. Pass a string or the
+   * output of `prompt.format(...)`, not the prompt object itself.
+   */
+  call: (
+    messages: string | IChatMessages,
+    options?: LlmExecutorWithFunctionsOptions<GenericFunctionCall>,
+    context?: ExecutionContext
+  ) => Promise<_T>;
+}
 export interface BaseEmbedding<_T extends BaseEmbeddingCall = BaseEmbeddingCall>
   extends BaseRequest<_T> {}
 

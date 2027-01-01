@@ -265,6 +265,36 @@ describe("llm-exe:state/BaseState", () => {
     expect(contextValue).toEqual({ name: "Greg" });
   });
 
+  describe.each(["constructor", "toString", "valueOf"])(
+    "with the Object.prototype name %s",
+    (name) => {
+      it("is not found before it is added", () => {
+        const state = new MockState();
+        expect(() => state.getDialogue(name)).toThrow(
+          `Invalid dialogue ${name}`
+        );
+        expect(state.getContext(name)).toBeUndefined();
+        expect(state.getContextValue(name)).toBeUndefined();
+      });
+
+      it("can be used as a dialogue name", () => {
+        const state = new MockState();
+        const dialogue = state.createDialogue(name);
+        expect(dialogue).toBeInstanceOf(Dialogue);
+        expect(state.useDialogue(name)).toBe(dialogue);
+        expect(new MockState().useDialogue(name)).toBeInstanceOf(Dialogue);
+        expect(Object.keys(state.serialize().dialogues)).toEqual([name]);
+      });
+
+      it("can be used as a context name", () => {
+        const state = new MockState();
+        state.createContextItem(createStateItem(name, "value"));
+        expect(state.getContextValue(name)).toEqual("value");
+        expect(Object.keys(state.serialize().context)).toEqual([name]);
+      });
+    }
+  );
+
   it("DefaultState.saveState logs warning", async () => {
     const logSpy = jest.spyOn(console, "log");
     const state = new DefaultState();

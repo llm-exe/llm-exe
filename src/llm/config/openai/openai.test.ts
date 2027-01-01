@@ -109,7 +109,10 @@ describe("openai configuration", () => {
       "gpt-5.6-terra",
       "gpt-5.6-luna",
       "gpt-6-astra",
+      "gpt-6.3-astra",
       "gpt-6.1-sol",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
       "gpt-6-luna",
       "o3",
       "o4-mini",
@@ -354,6 +357,23 @@ describe("openai configuration", () => {
       expect(outgoingBody.reasoning_effort).toBe("none");
     });
 
+    it("applies to gpt-6.1-terra when effort is unset, and keeps an explicit effort (#1103)", async () => {
+      const llm = useLlm("openai.gpt-6.1-terra", { openAiApiKey: "sk-test" });
+      await llm.call(messages, { functions: [getWeather] });
+      expect(outgoingBody.model).toBe("gpt-6.1-terra");
+      expect(outgoingBody.reasoning_effort).toBe("none");
+
+      await llm.call(messages);
+      expect(outgoingBody.reasoning_effort).toBeUndefined();
+
+      const withEffort = useLlm("openai.gpt-6.1-terra", {
+        effort: "low",
+        openAiApiKey: "sk-test",
+      });
+      await withEffort.call(messages, { functions: [getWeather] });
+      expect(outgoingBody.reasoning_effort).toBe("low");
+    });
+
     it("does not override an explicit effort", async () => {
       const llm = useLlm("openai.gpt-6-luna", {
         effort: "low",
@@ -370,7 +390,13 @@ describe("openai configuration", () => {
     });
 
     it("does not affect other models with tools", async () => {
-      for (const model of ["gpt-6-astra", "gpt-5.6-sol", "gpt-4o-mini"]) {
+      for (const model of [
+        "gpt-6-astra",
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-5.6-sol",
+        "gpt-4o-mini",
+      ]) {
         const llm = useLlm("openai.chat.v1", {
           model,
           openAiApiKey: "sk-test",
@@ -549,7 +575,10 @@ describe("openai configuration", () => {
       const keys: UseLlmKey[] = [
         "openai.gpt-6",
         "openai.gpt-6-astra",
+        "openai.gpt-6.3-astra",
         "openai.gpt-6.1-sol",
+        "openai.gpt-6.2-sol",
+        "openai.gpt-6.1-terra",
         "openai.gpt-6-luna",
       ];
       for (const key of keys) {
@@ -560,7 +589,13 @@ describe("openai configuration", () => {
     it("is not deprecated", () => {
       expect(openAiGpt6.deprecated).toBeUndefined();
       expect(openAiGpt6Astra.deprecated).toBeUndefined();
-      for (const key of ["openai.gpt-6.1-sol", "openai.gpt-6-luna"] as const) {
+      for (const key of [
+        "openai.gpt-6.3-astra",
+        "openai.gpt-6.1-sol",
+        "openai.gpt-6.2-sol",
+        "openai.gpt-6.1-terra",
+        "openai.gpt-6-luna",
+      ] as const) {
         expect((openai[key] as Config).deprecated).toBeUndefined();
       }
     });
@@ -687,7 +722,10 @@ describe("openai configuration", () => {
     it.each([
       ["openai.gpt-6", "gpt-6-astra"],
       ["openai.gpt-6-astra", "gpt-6-astra"],
+      ["openai.gpt-6.3-astra", "gpt-6.3-astra"],
       ["openai.gpt-6.1-sol", "gpt-6.1-sol"],
+      ["openai.gpt-6.2-sol", "gpt-6.2-sol"],
+      ["openai.gpt-6.1-terra", "gpt-6.1-terra"],
       ["openai.gpt-6-luna", "gpt-6-luna"],
       ["openai.gpt-5.6", "gpt-5.6-sol"],
       ["openai.gpt-5.6-terra", "gpt-5.6-terra"],
@@ -731,6 +769,9 @@ describe("openai configuration", () => {
       const reasoningShorthands = [
         "openai.gpt-6",
         "openai.gpt-6-astra",
+        "openai.gpt-6.3-astra",
+        "openai.gpt-6.2-sol",
+        "openai.gpt-6.1-terra",
         "openai.gpt-5.6",
         "openai.gpt-5.6-terra",
         "openai.gpt-5.6-luna",

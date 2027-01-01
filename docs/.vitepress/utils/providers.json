@@ -53,18 +53,6 @@
         "shorthand": "openai.gpt-5.2"
       },
       {
-        "id": "gpt-5-mini",
-        "shorthand": "openai.gpt-5-mini",
-        "deprecated": true,
-        "message": "Model \"openai.gpt-5-mini\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6-terra\"."
-      },
-      {
-        "id": "gpt-5-nano",
-        "shorthand": "openai.gpt-5-nano",
-        "deprecated": true,
-        "message": "Model \"openai.gpt-5-nano\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6-luna\"."
-      },
-      {
         "id": "gpt-4.1",
         "shorthand": "openai.gpt-4.1",
         "deprecated": true,
@@ -77,24 +65,6 @@
         "message": "Model \"openai.gpt-4.1-mini\" is deprecated and will shut down on 2027-01-14. Migrate to \"openai.gpt-6-luna\"."
       },
       {
-        "id": "gpt-4.1-nano",
-        "shorthand": "openai.gpt-4.1-nano",
-        "deprecated": true,
-        "message": "Model \"openai.gpt-4.1-nano\" is deprecated and will shut down on 2026-10-23. Migrate to openai.gpt-5.6-luna."
-      },
-      {
-        "id": "o3",
-        "shorthand": "openai.o3",
-        "deprecated": true,
-        "message": "Model \"openai.o3\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6\"."
-      },
-      {
-        "id": "gpt-4",
-        "shorthand": "openai.gpt-4",
-        "deprecated": true,
-        "message": "Model \"openai.gpt-4\" is deprecated and will shut down on 2026-10-23. Migrate to openai.gpt-6-luna."
-      },
-      {
         "id": "gpt-4o",
         "shorthand": "openai.gpt-4o",
         "deprecated": true,
@@ -105,6 +75,24 @@
         "shorthand": "openai.gpt-4o-mini",
         "deprecated": true,
         "message": "Model \"openai.gpt-4o-mini\" is deprecated and will shut down on 2027-01-14. Migrate to \"openai.gpt-6-luna\"."
+      },
+      {
+        "id": "gpt-5-mini",
+        "shorthand": "openai.gpt-5-mini",
+        "deprecated": true,
+        "message": "Model \"openai.gpt-5-mini\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6-terra\"."
+      },
+      {
+        "id": "gpt-5-nano",
+        "shorthand": "openai.gpt-5-nano",
+        "deprecated": true,
+        "message": "Model \"openai.gpt-5-nano\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6-luna\"."
+      },
+      {
+        "id": "o3",
+        "shorthand": "openai.o3",
+        "deprecated": true,
+        "message": "Model \"openai.o3\" is deprecated and will shut down on 2026-12-11. Migrate to \"openai.gpt-5.6\"."
       },
       {
         "id": "o4-mini",
@@ -122,6 +110,10 @@
       {
         "id": "chat.v1",
         "shorthand": "anthropic.chat.v1"
+      },
+      {
+        "id": "claude-fable-5-2",
+        "shorthand": "anthropic.claude-fable-5-2"
       },
       {
         "id": "claude-fable-5-1",
@@ -246,28 +238,54 @@
         "shorthand": "google.gemini-3.5-flash"
       },
       {
-        "id": "gemini-2.0-flash",
-        "shorthand": "google.gemini-2.0-flash"
+        "id": "gemini-3.5-flash-lite",
+        "shorthand": "google.gemini-3.5-flash-lite"
       },
       {
-        "id": "gemini-2.0-flash-lite",
-        "shorthand": "google.gemini-2.0-flash-lite"
+        "id": "gemini-3.6-flash",
+        "shorthand": "google.gemini-3.6-flash"
       },
       {
-        "id": "gemini-1.5-pro",
-        "shorthand": "google.gemini-1.5-pro"
+        "id": "gemini-3.7-flash",
+        "shorthand": "google.gemini-3.7-flash"
       },
       {
-        "id": "gemini-2.5-flash",
-        "shorthand": "google.gemini-2.5-flash"
+        "id": "gemini-3.8-flash",
+        "shorthand": "google.gemini-3.8-flash"
       },
       {
         "id": "gemini-2.5-flash-lite",
         "shorthand": "google.gemini-2.5-flash-lite"
       },
       {
+        "id": "gemini-2.5-flash",
+        "shorthand": "google.gemini-2.5-flash",
+        "deprecated": true,
+        "message": "Model \"google.gemini-2.5-flash\" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.5-flash-lite, a Flash-Lite model. Migrate to \"google.gemini-3.8-flash\" to stay on the Flash tier."
+      },
+      {
         "id": "gemini-2.5-pro",
-        "shorthand": "google.gemini-2.5-pro"
+        "shorthand": "google.gemini-2.5-pro",
+        "deprecated": true,
+        "message": "Model \"google.gemini-2.5-pro\" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.8-flash, a Flash-tier model. Migrate to \"google.gemini-3.8-flash\" (also Flash-tier; llm-exe has no Pro-tier Gemini shorthand yet)."
+      },
+      {
+        "id": "gemini-2.0-flash",
+        "shorthand": "google.gemini-2.0-flash",
+        "deprecated": true,
+        "message": "Model \"google.gemini-2.0-flash\" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to \"google.gemini-3.8-flash\"."
+      },
+      {
+        "id": "gemini-2.0-flash-lite",
+        "shorthand": "google.gemini-2.0-flash-lite",
+        "deprecated": true,
+        "message": "Model \"google.gemini-2.0-flash-lite\" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to \"google.gemini-3.1-flash-lite\"."
+      },
+      {
+        "id": "gemini-1.5-pro",
+        "shorthand": "google.gemini-1.5-pro",
+        "deprecated": true,
+        "message": "Model \"google.gemini-1.5-pro\" was shut down by Google on 2025-09-29 and will fail at the API. Migrate to \"google.gemini-3.8-flash\"."
       }
     ]
   },
@@ -312,30 +330,6 @@
         "shorthand": "xai.chat.v1"
       },
       {
-        "id": "grok-2",
-        "shorthand": "xai.grok-2"
-      },
-      {
-        "id": "grok-3",
-        "shorthand": "xai.grok-3"
-      },
-      {
-        "id": "grok-3-mini",
-        "shorthand": "xai.grok-3-mini"
-      },
-      {
-        "id": "grok-4",
-        "shorthand": "xai.grok-4"
-      },
-      {
-        "id": "grok-4-fast",
-        "shorthand": "xai.grok-4-fast"
-      },
-      {
-        "id": "grok-4-1-fast",
-        "shorthand": "xai.grok-4-1-fast"
-      },
-      {
         "id": "grok-4.3",
         "shorthand": "xai.grok-4.3"
       },
@@ -358,6 +352,42 @@
       {
         "id": "grok-4.7",
         "shorthand": "xai.grok-4.7"
+      },
+      {
+        "id": "grok-3",
+        "shorthand": "xai.grok-3",
+        "deprecated": true,
+        "message": "Model \"xai.grok-3\" was retired by xAI on 2026-05-15 and now redirects to grok-4.3. Migrate to \"xai.grok-4.3\"."
+      },
+      {
+        "id": "grok-4-fast",
+        "shorthand": "xai.grok-4-fast",
+        "deprecated": true,
+        "message": "Model \"xai.grok-4-fast\" was retired by xAI on 2026-05-15 and now redirects to grok-4.3. Migrate to \"xai.grok-4.3\"."
+      },
+      {
+        "id": "grok-4-1-fast",
+        "shorthand": "xai.grok-4-1-fast",
+        "deprecated": true,
+        "message": "Model \"xai.grok-4-1-fast\" was retired by xAI on 2026-05-15 and now redirects to grok-4.3. Migrate to \"xai.grok-4.3\"."
+      },
+      {
+        "id": "grok-2",
+        "shorthand": "xai.grok-2",
+        "deprecated": true,
+        "message": "Model \"xai.grok-2\" is no longer served by xAI and will fail at the API. Migrate to \"xai.grok-4.3\"."
+      },
+      {
+        "id": "grok-3-mini",
+        "shorthand": "xai.grok-3-mini",
+        "deprecated": true,
+        "message": "Model \"xai.grok-3-mini\" is deprecated — xAI no longer lists it as a current model. Migrate to \"xai.grok-4.3\"."
+      },
+      {
+        "id": "grok-4",
+        "shorthand": "xai.grok-4",
+        "deprecated": true,
+        "message": "Model \"xai.grok-4\" is deprecated — xAI no longer lists it as a current model. Migrate to \"xai.grok-4.3\"."
       }
     ]
   },

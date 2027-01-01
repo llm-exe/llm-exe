@@ -169,7 +169,7 @@ flowchart TB
         direction TB
         f1["Generate bot token"]:::step
         f2["List open issues\njq filter on labels"]:::gate
-        f3["Find claimed issues\nscan open bot PRs"]:::gate
+        f3["Find claimed issues\nscan all open PRs, any author"]:::gate
         f4["Subtract claimed\ncap to 5"]:::gate
         f1 --> f2 --> f3 --> f4
     end
@@ -195,8 +195,9 @@ flowchart TB
         r5["npm ci"]:::step
         r6["Build prompt step\n(branch, log, prompt assembly,\nAssigned Issue block)"]:::step
         r7["Run coder step\nanthropics/claude-code-action@v1"]:::step
-        r8["Clock out (if always())"]:::step
-        r1 --> r2 --> r3 --> r4 --> r5 --> r6 --> r7 --> r8
+        r8["Upload agent prompt artifact\n(if log_file set, 7-day retention)"]:::step
+        r9["Clock out (if always())"]:::step
+        r1 --> r2 --> r3 --> r4 --> r5 --> r6 --> r7 --> r8 --> r9
     end
 
     m1 -.-> LEG
@@ -244,8 +245,8 @@ sequenceDiagram
     FI->>API: gh issue list open --json number,labels
     API-->>FI: issues with labels
     Note over FI: jq filter for bug|enhancement|agent-ok\nminus breaking|needs-discussion|on-hold
-    FI->>API: gh pr list open author=bot --json title,body
-    API-->>FI: open bot PRs
+    FI->>API: gh pr list open (any author) --json title,body
+    API-->>FI: open PRs
     Note over FI: grep closes|fixes|resolves #N\nextract claimed issue numbers
     Note over FI: subtract claimed, cap to 5
     FI-->>J: outputs.issues (JSON array), outputs.count
@@ -274,13 +275,14 @@ sequenceDiagram
         CCA->>G: git add/commit/push origin (branch)
         CCA->>API: gh pr create --base development
         CCA->>L: rewrite Summary, Files Changed, Next Steps
+        J->>API: upload-artifact@v7 /tmp/agent-prompt.txt (7-day retention)
         J->>C: clock_out (if always) maps job.status to exit code
         C->>L: stamp Finished UTC + Status completed, no-output, or interrupted
         Note over C,L: a clean exit that left every section as the placeholder is stamped no-output and warned about, not completed
     end
 ```
 
-Source: [.github/workflows/coder-run.yml](../workflows/coder-run.yml) lines 14-177.
+Source: [.github/workflows/coder-run.yml](../workflows/coder-run.yml) lines 14-185.
 
 [Back to top](#navigate)
 
@@ -359,7 +361,7 @@ flowchart LR
         c1["create-github-app-token@v3 (x3)\nauth: APP_CLIENT_ID + APP_PRIVATE_KEY\nwhy: each job re-mints (tokens are job-scoped)"]:::pre
         c2["gh pr list / gh issue list (gate)\nauth: bot token\nwhy: backlog caps"]:::pre
         c3["gh issue list --json number,labels (find-issues)\nauth: bot token\nwhy: candidate set"]:::pre
-        c4["gh pr list --author app/llm-exe-bot (find-issues)\nauth: bot token\nwhy: claimed detection"]:::pre
+        c4["gh pr list, any author (find-issues)\nauth: bot token\nwhy: claimed detection"]:::pre
         c5["actions/checkout@v6 fetch-depth 0\nauth: bot token\nwhy: full history for branch ops"]:::pre
         c6["actions/setup-node@v6 + npm ci\nauth: none\nwhy: Node 24, prime npm cache"]:::pre
     end
@@ -416,7 +418,7 @@ flowchart TB
     B --> C["jq: skip labels\nNOT any of (breaking, needs-discussion, on-hold)"]:::filt
     C --> D["candidates: array of issue numbers"]:::set
 
-    E["gh pr list --state open --author app/llm-exe-bot\n--limit 100 --json title,body"]:::step
+    E["gh pr list --state open (any author)\n--limit 100 --json title,body"]:::step
     E --> F["concat title + body per PR\ninto one stream"]:::filt
     F --> G["grep -oiE '(closes|fixes|resolves) #[0-9]+'"]:::filt
     G --> H["grep -oE '[0-9]+'\n(extract bare numbers)"]:::filt
@@ -434,19 +436,21 @@ flowchart TB
     O --> P["matrix: fromJson(outputs.issues)\nmax-parallel: 1"]:::out
 ```
 
-Step-by-step trace through the jq pipeline in [.github/workflows/coder-run.yml](../workflows/coder-run.yml) lines 67-90:
+Step-by-step trace through the jq pipeline in [.github/workflows/coder-run.yml](../workflows/coder-run.yml) lines 67-91:
 
 | Step | jq fragment | What it does |
 |------|-------------|--------------|
 | Candidate select | `select((.labels \| map(.name) \| any(. == "bug" or . == "enhancement" or . == "agent-ok")))` | issue must carry at least one allowed label |
 | Skip filter | `and (.labels \| map(.name) \| any(. == "breaking" or . == "needs-discussion" or . == "on-hold") \| not)` | issue must not carry any blocking label |
 | Project | `\| .number]` | reduce to issue number only |
-| Claimed extract (shell) | `grep -oiE '(closes\|fixes\|resolves) #[0-9]+'` then `grep -oE '[0-9]+'` | pull issue refs from open bot PR title and body, case-insensitive |
+| Claimed extract (shell) | `grep -oiE '(closes\|fixes\|resolves) #[0-9]+'` then `grep -oE '[0-9]+'` | pull issue refs from the title and body of every open PR, whoever opened it, case-insensitive |
 | Claimed build (jq) | `jq -Rn '[inputs \| tonumber]'` | read whitespace-separated stdin lines into a JSON int array |
 | Subtract | `[.[] \| select(. as $n \| $claimed \| index($n) \| not)]` | candidates minus claimed |
 | Cap | `if length > 5 then .[:5] else . end` | hard ceiling of 5 matrix legs |
 
 Why this dedup matters: without it, two consecutive Mon/Thu cron runs would both pick the same top issue, the second leg's `create_agent_branch` would race the first PR's branch, and reviewers would see duplicate PRs against `Fixes #N`.
+
+The scan covers PRs from anyone, not just the bot. An issue that a maintainer or contributor is already fixing in an open PR is skipped, so the coder does not spend a paid run redoing it. The PR has to say `closes`, `fixes`, or `resolves #N` in its title or body to count. The query reads at most 100 open PRs, so a claim in a PR past that limit is missed.
 
 Why the cap is 5: budget control. 5 legs at 30-minute timeout each is 2.5 hours of wall clock with `max-parallel: 1`. Anthropic costs are bounded by `--max-turns 50` per leg.
 
@@ -458,7 +462,7 @@ flowchart LR
     classDef r fill:#064e3b,color:#fff,stroke:#000
 
     E1["no open issues match labels"]:::e --> R1["candidates is []"]:::r
-    E2["bot PR body has no closes #N"]:::e --> R2["claimed is [], no subtraction"]:::r
+    E2["no open PR mentions closes #N"]:::e --> R2["claimed is [], no subtraction"]:::r
     E3["grep finds zero matches"]:::e --> R3["|| true keeps pipeline alive"]:::r
     E4["issue labeled both bug and on-hold"]:::e --> R4["skipped (skip list takes precedence)"]:::r
     E5["fewer than 5 after filter"]:::e --> R5["matrix has length n, no padding"]:::r
@@ -508,7 +512,7 @@ flowchart LR
     M --> D2["pack-package.yml\nuploads .tgz artifact"]:::cons
 ```
 
-Closed-loop note: a coder PR that gets merged closes the issue it references. The next run's find-issues job will not see it (state=open filter). A coder PR that gets closed without merge frees the issue for the next run, since the "claimed" check only counts open bot PRs.
+Closed-loop note: a coder PR that gets merged closes the issue it references. The next run's find-issues job will not see it (state=open filter). A coder PR that gets closed without merge frees the issue for the next run, since the "claimed" check only counts open PRs.
 
 [Back to top](#navigate)
 
@@ -592,7 +596,7 @@ flowchart TB
     F5X["test jq locally with cached issue dump"]:::fix
     F5E --> F5X
 
-    F6["grep finds zero closes #N\nin bot PRs"]:::fail
+    F6["grep finds zero closes #N\nin open PRs"]:::fail
     F6 --> F6E["|| true keeps pipeline alive\nclaimed is []"]:::effect
     F6X["intentional: empty claimed set is valid"]:::fix
     F6E --> F6X
@@ -669,7 +673,7 @@ flowchart LR
         c4["one run, up to 5 issues, up to 5 PRs"]:::cr
         c5["work surface: src code + tests"]:::cr
         c6["jq-based issue selection"]:::cr
-        c7["claimed dedup via bot PR scan"]:::cr
+        c7["claimed dedup via open PR scan (any author)"]:::cr
         c8["matrix max-parallel 1\n(branch ops not concurrency-safe)"]:::cr
         c9["no top-level concurrency group"]:::cr
         c10["Layer 4 prompt: Assigned Issue lock"]:::cr
@@ -714,7 +718,7 @@ flowchart LR
     K13["Candidate labels"]:::k --- V13["bug OR enhancement OR agent-ok"]:::v
     K14["Skip labels"]:::k --- V14["breaking OR needs-discussion OR on-hold"]:::v
     K15["Issue cap"]:::k --- V15["5 per run (slice .[:5])"]:::v
-    K16["Claimed detection"]:::k --- V16["closes|fixes|resolves #N in open bot PR title/body"]:::v
+    K16["Claimed detection"]:::k --- V16["closes|fixes|resolves #N in any open PR title/body (all authors)"]:::v
     K17["Branch"]:::k --- V17["agent/coder/(date)-issue-N"]:::v
     K18["Log path"]:::k --- V18["scripts/agents/logs/coder/(ts).md"]:::v
     K19["Prompt file"]:::k --- V19["scripts/agents/prompts/coder.md"]:::v

@@ -94,6 +94,64 @@ describe("anthropic mapOptions (shared direct + bedrock)", () => {
     });
   });
 
+  describe("forced tool choice by model (issue #1101)", () => {
+    it.each([
+      "claude-opus-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
+      "claude-fable-5-1",
+      "claude-fable-5-2",
+      "claude-mythos-5-1",
+      "claude-mythos-5-2",
+    ])("rejects both forced choices for %s", (model) => {
+      expect(() => anthropicFunctionCall("any", {}, { model }, cfg)).toThrow(
+        /forced tool_choice/i,
+      );
+      expect(() =>
+        anthropicFunctionCall(
+          { name: "x" },
+          {},
+          {
+            model,
+            thinking: { type: "adaptive" },
+          },
+          cfg,
+        ),
+      ).toThrow(/forced tool_choice/i);
+      expect(anthropicFunctionCall("auto", {}, { model }, cfg)).toEqual({
+        tool_choice: { type: "auto" },
+      });
+    });
+
+    it("rejects a Bedrock model ID supplied separately from the invoke body", () => {
+      const bedrockCfg = { provider: "amazon:anthropic.chat" } as any;
+      const model = "us.anthropic.claude-opus-5-5-v1:0";
+      expect(() =>
+        anthropicFunctionCall("any", {}, {}, bedrockCfg, model),
+      ).toThrow(
+        expect.objectContaining({
+          code: "configuration.incompatible_options",
+        }),
+      );
+      expect(anthropicFunctionCall("auto", {}, {}, bedrockCfg, model)).toEqual({
+        tool_choice: { type: "auto" },
+      });
+    });
+
+    it.each([
+      "claude-opus-5",
+      "claude-sonnet-5",
+      "claude-fable-5",
+      "claude-haiku-5-5",
+      "claude-opus-5-50",
+    ])("retains forced tool support for %s", (model) => {
+      expect(anthropicFunctionCall("any", {}, { model }, cfg)).toEqual({
+        tool_choice: { type: "any" },
+      });
+    });
+  });
+
   describe("anthropicFunctions", () => {
     it("maps functions to Anthropic tools with a cleaned input_schema", () => {
       const out = anthropicFunctions([

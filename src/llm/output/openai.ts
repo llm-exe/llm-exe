@@ -1,3 +1,4 @@
+import { assertResponseShape } from "./_utils/assertResponseShape";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   Config,
@@ -6,7 +7,7 @@ import {
   OutputResultContent,
 } from "@/types";
 import { formatOptions } from "./_util";
-import { maybeParseJSON } from "@/utils";
+import { parseToolArguments } from "./_utils/parseToolArguments";
 
 function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
   const out: OutputResultContent[] = [];
@@ -26,7 +27,7 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
         functionId: call.id,
         type: "function_use",
         name: call.function.name,
-        input: maybeParseJSON(call.function.arguments),
+        input: parseToolArguments(call.function.arguments),
       });
     }
   }
@@ -38,12 +39,22 @@ export function OutputOpenAIChat(
   result: OpenAiResponse,
   _config?: Config<any>
 ) {
+  assertResponseShape(
+    Array.isArray(result?.choices) && result.choices.length > 0,
+    result,
+    {
+      operation: "OutputOpenAIChat",
+      provider: _config?.provider ?? "openai.chat",
+      expected: "a non-empty choices array",
+    }
+  );
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "openai.unknown";
   const created = result.created;
 
-  const [_content, ..._options] = result?.choices || [];
+  const [_content, ..._options] = result.choices;
 
   const stopReason = _content?.finish_reason;
   const content = formatResult(_content);

@@ -71,6 +71,9 @@ jobs:
 
       - name: Detect changed files
         id: detect
+        env:
+          # A file path can contain shell syntax, so the script reads it as data.
+          TARGET: ${{ inputs.target }}
         run: |
           if [ "${{ inputs.full_refresh }}" = "true" ]; then
             # Full-refresh mode: list every tracked source file so the agent
@@ -85,8 +88,8 @@ jobs:
               echo package.json
             } | grep -v '^$' > /tmp/changed-files.txt
 
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.target }}" ]; then
-            echo "${{ inputs.target }}" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' > /tmp/changed-files.txt
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$TARGET" ]; then
+            echo "$TARGET" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' > /tmp/changed-files.txt
 
           else
             base="${{ github.event.before }}"

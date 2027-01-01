@@ -54,11 +54,11 @@ An **executor** binds a prompt, an LLM, and a parser into one typed async functi
 ```ts
 import { useLlm, createChatPrompt, createParser, createLlmExecutor, defineSchema } from "llm-exe";
 
-// Prompt — the generic types the input; `{{input}}` is filled in from execute()
+// Prompt — the generic types the input; `{{{input}}}` is filled in from execute()
 const prompt = createChatPrompt<{ input: string }>(
   "You are a support agent. Help the user."
 );
-prompt.addUserMessage("{{input}}");
+prompt.addUserMessage("{{{input}}}");
 
 // LLM
 const llm = useLlm("openai.gpt-6-luna");
@@ -82,9 +82,13 @@ const result = await executor.execute({ input: "I need help with my order." });
 
 Every key you pass to `execute()` fills the matching `{{...}}` placeholder in the prompt. The parser turns the LLM's text reply into a typed value, and that type becomes the executor's return type.
 
+`defineSchema` also sets `additionalProperties: false` on the top level of your schema. If the reply has a key you didn't list, like `{"answer":"hi","action":"none","extra":1}`, `execute()` throws an `LlmExeError` (code `parser.schema_validation_failed`).
+
 #### Prompt Helpers
 
 Prompt templates use [Handlebars](https://handlebarsjs.com/guide/) syntax. `{{#if x}}...{{else}}...{{/if}}` renders the first block only when `x` is truthy. `{{#each list}}...{{/each}}` repeats its block once per item, and `{{this}}` is the current item.
+
+`{{x}}` HTML-escapes the value, so `What's` reaches the model as `What&#x27;s`. Use triple braces, `{{{x}}}`, to send text exactly as written, or pass `{ noEscape: true }` as the prompt's options to turn escaping off for the whole prompt.
 
 ```ts
 const prompt = createChatPrompt<{
@@ -218,7 +222,7 @@ Respond with only one of the options.`;
 
 const prompt = createChatPrompt<{ options: string[]; input: string }>(
   instruction
-).addUserMessage("{{input}}"); // placeholder for message content
+).addUserMessage("{{{input}}}"); // placeholder for message content
 
 // 3. Create a parser that ensures a clean match
 const parser = createParser("stringExtract", {

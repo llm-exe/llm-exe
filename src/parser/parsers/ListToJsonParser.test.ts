@@ -48,6 +48,11 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     const input = `First Name: John\nLast Name: Doe`
     expect(parser.parse(input)).toEqual({ firstName: "John", lastName: "Doe"})
   });
+  it('camelCases keys written in non-Latin scripts without dropping them', () => {
+    const parser = new ListToJsonParser()
+    const input = `名前: 太郎\n年齢: 30\nGröße Angabe: 180`
+    expect(parser.parse(input)).toEqual({ "名前": "太郎", "年齢": "30", "größeAngabe": "180" })
+  });
   it('preserves keys when keyTransform is "preserve"', () => {
     const parser = new ListToJsonParser({ keyTransform: "preserve" })
     const input = `First Name: John\nLast Name: Doe`
@@ -117,6 +122,7 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).message).toEqual("instance.age is not of a type(s) number")
+      expect((e as LlmExeError).context?.reason).toBe("schema_validation_failed")
       expect((e as LlmExeError).context?.schemaErrors).toEqual([
         "instance.age is not of a type(s) number",
       ])
@@ -222,6 +228,44 @@ describe("llm-exe:parser/ListToJsonParser", () => {
     });
     const parser = new ListToJsonParser({ schema, validateSchema: false })
     expect(parser.parse(`Age: 82`)).toEqual({ name: "unknown" })
+  });
+  // Issue #1052: unlike the json parser, listToJson keeps a value it can't
+  // coerce as the original string (not NaN). See ListToJsonParser.parse.
+  describe('issue #1052: validateSchema: false caveats', () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: {
+        score: { type: "number" },
+        label: { type: "string", enum: ["pos", "neg"] },
+      },
+      required: ["score", "label"],
+    });
+    it('keeps a non-numeric number value as the original string', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: high\nLabel: meh")).toEqual({ score: "high", label: "meh" })
+    });
+    it('still converts a numeric string and leaves out a missing required key', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: 1")).toEqual({ score: 1 })
+    });
+    it('keeps unknown keys when the schema does not set additionalProperties: false', () => {
+      // defineSchema always sets additionalProperties: false, so use a plain schema.
+      const openSchema = {
+        type: "object",
+        properties: { score: { type: "number" } },
+      } as const
+      const parser = new ListToJsonParser({ schema: openSchema, validateSchema: false })
+      expect(parser.parse("Score: 1\nExtra: x")).toEqual({ score: 1, extra: "x" })
+    });
+    it('drops unknown keys with a defineSchema schema', () => {
+      const parser = new ListToJsonParser({ schema, validateSchema: false })
+      expect(parser.parse("Score: 1\nLabel: pos\nExtra: x")).toEqual({ score: 1, label: "pos" })
+    });
+    it('rejects the same inputs when validation is on (default)', () => {
+      const parser = new ListToJsonParser({ schema })
+      expect(() => parser.parse("Score: high\nLabel: meh")).toThrow(LlmExeError)
+      expect(() => parser.parse("Score: 1")).toThrow(LlmExeError)
+    });
   });
   it('accepts empty values', () => {
     const parser = new ListToJsonParser()

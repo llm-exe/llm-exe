@@ -70,7 +70,13 @@ export interface IChatAssistantMessage extends IChatMessageBase {
 export interface IChatFunctionCallMessage extends IChatMessageBase {
   role: Extract<IChatMessageRole, "function_call">;
   content: null;
-  function_call: { name: string; arguments: string; id?: string };
+  function_call: {
+    name: string;
+    arguments: string;
+    id?: string;
+    /** Gemini only: sent back with the call, and never to another provider. */
+    thoughtSignature?: string;
+  };
 }
 
 export interface IChatSystemMessage extends IChatMessageBase {

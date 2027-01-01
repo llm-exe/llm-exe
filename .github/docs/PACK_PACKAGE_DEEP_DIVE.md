@@ -213,7 +213,7 @@ flowchart LR
 
     A["src/index.ts\n(entry)"]:::in
     A --> B["tsup\nformat cjs,esm\n--dts --clean"]:::step
-    B --> C["--external list\n(deps that consumers install\non their own)"]:::ext
+    B --> C["--external list\n(also in dependencies,\ninstalled by npm)"]:::ext
     C --> C1["jsonschema"]:::ext
     C --> C2["json-schema-to-ts"]:::ext
     C --> C3["exponential-backoff"]:::ext
@@ -221,6 +221,7 @@ flowchart LR
     C --> C5["@aws-crypto/sha256-js"]:::ext
     C --> C6["@smithy/protocol-http"]:::ext
     C --> C7["@smithy/signature-v4"]:::ext
+    B --> DD["package.json dependencies\n(external by tsup default,\nadds handlebars and uuid)"]:::ext
 
     B --> O1["dist/index.js (CJS)"]:::out
     B --> O2["dist/index.mjs (ESM)"]:::out
@@ -232,14 +233,16 @@ flowchart LR
     P --> TGZ["llm-exe-(version).tgz"]:::out
 ```
 
-Why externals matter: the AWS and smithy modules are large optional adapters. Bundling them would bloat the tarball and force every consumer to ship Bedrock support even if they only use OpenAI. Marking them external keeps the package thin and lets consumers install only what they need.
+Why externals matter: bundling the AWS and smithy modules would bloat the tarball. Marking them external keeps `dist/` thin. They are regular `dependencies`, so npm still installs them next to `llm-exe` for every consumer.
+
+The `--external` flag is not the full list. tsup also leaves every package in `dependencies` external by default, which is why `handlebars` and `uuid` are not in `dist/` even though the flag does not name them. So the `dependencies` version ranges decide what consumers get: a bump there (such as `uuid` to `^11.1.1`) reaches them through npm's install, not through the bundle. A package that `src/` imports must be declared there; [dependencies.test.ts](../../src/dependencies.test.ts) checks this.
 
 | Script | Where it runs | Difference |
 |--------|---------------|------------|
-| `build:ci` | tests workflow | No externals declared. Used for typechecking the bundle in CI. |
-| `build:package` | pack-package workflow | Externals declared. Used to produce the publishable tarball. |
+| `build:ci` | No workflow calls it; local use | No `--external` flag. The JS output is currently the same as `build:package`, because every flagged package is also in `dependencies`. |
+| `build:package` | `pack-package.yml`, `test-package.yml`, `publish-release.yml` | Externals listed explicitly. Used to produce the publishable tarball. |
 
-Source: [package.json](../../package.json) lines 44-46.
+Source: [package.json](../../package.json) lines 43-45, `dependencies` lines 61-71.
 
 [Back to top](#navigate)
 

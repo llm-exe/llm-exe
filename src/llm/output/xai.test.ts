@@ -138,15 +138,20 @@ describe("llm-exe:output/OutputXAIChat", () => {
     expect(output.name).toBe("xai-from-config");
   });
 
-  it("handles missing choices array", () => {
-    const mockWithoutChoices = {
-      ...mock,
-      choices: undefined,
-    };
-    const output = OutputXAIChat(mockWithoutChoices as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputXAIChat({ ...mock, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
+  });
+
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputXAIChat({ ...mock, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   describe("alternate choices via BaseLlmOutput accessors", () => {
@@ -235,12 +240,6 @@ describe("OutputXAIChat null entries inside choices and tool_calls (#1017)", () 
     expect(out.stopReason).toBeUndefined();
   });
 
-  it("returns empty content and options when choices is missing", () => {
-    const out = OutputXAIChat({ ...base } as any);
-    expect(out.content).toEqual([]);
-    expect(out.options).toEqual([]);
-  });
-
   it("keeps a null alternate choice as an empty option", () => {
     const out = OutputXAIChat({
       ...base,
@@ -249,8 +248,7 @@ describe("OutputXAIChat null entries inside choices and tool_calls (#1017)", () 
     expect(out.options).toEqual([[]]);
   });
 
-  // Bug (#1017 pattern): formatResult reads call.id / call.function.name without a null guard.
-  it.failing("skips a null entry in tool_calls and keeps valid calls", () => {
+  it("skips a null entry in tool_calls and keeps valid calls", () => {
     const out = OutputXAIChat({
       ...base,
       choices: [
@@ -271,8 +269,7 @@ describe("OutputXAIChat null entries inside choices and tool_calls (#1017)", () 
     ]);
   });
 
-  // Bug (#1017 pattern): a tool call with no `function` key throws on call.function.name.
-  it.failing("does not throw on a tool call missing its function payload", () => {
+  it("does not throw on a tool call missing its function payload", () => {
     expect(() =>
       OutputXAIChat({
         ...base,
@@ -284,6 +281,27 @@ describe("OutputXAIChat null entries inside choices and tool_calls (#1017)", () 
         ],
       } as any),
     ).not.toThrow();
+  });
+
+  it("skips a tool call missing its function payload and keeps valid calls", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            content: null,
+            tool_calls: [
+              { id: "t0", type: "function" },
+              { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+            ],
+          },
+        },
+      ],
+    } as any);
+    expect(out.content).toEqual([
+      { functionId: "t1", type: "function_use", name: "fn", input: {} },
+    ]);
   });
 
   it("keeps an empty-string text block (unlike DeepSeek)", () => {

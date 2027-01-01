@@ -186,7 +186,7 @@ export const google = {
   ...deprecateShorthand("google.gemini-2.0-flash-lite", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-2.0-flash-lite"),
     message:
-      'Model "google.gemini-2.0-flash-lite" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to "google.gemini-3.1-flash-lite".',
+      'Model "google.gemini-2.0-flash-lite" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to "google.gemini-3.5-flash-lite".',
   }),
   ...deprecateShorthand("google.gemini-1.5-pro", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-1.5-pro"),

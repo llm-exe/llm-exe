@@ -568,7 +568,8 @@ describe("google configuration", () => {
       [
         "google.gemini-2.0-flash-lite",
         "gemini-2.0-flash-lite",
-        "google.gemini-3.1-flash-lite",
+        // 3.1-flash-lite shuts down on 2027-05-07
+        "google.gemini-3.5-flash-lite",
       ],
       ["google.gemini-1.5-pro", "gemini-1.5-pro", "google.gemini-4-carbon"],
     ] as const)(

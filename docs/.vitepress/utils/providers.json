@@ -17,8 +17,20 @@
         "shorthand": "openai.gpt-6-astra"
       },
       {
+        "id": "gpt-6.3-astra",
+        "shorthand": "openai.gpt-6.3-astra"
+      },
+      {
         "id": "gpt-6.1-sol",
         "shorthand": "openai.gpt-6.1-sol"
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "shorthand": "openai.gpt-6.2-sol"
+      },
+      {
+        "id": "gpt-6.1-terra",
+        "shorthand": "openai.gpt-6.1-terra"
       },
       {
         "id": "gpt-6-luna",
@@ -124,6 +136,14 @@
         "shorthand": "anthropic.claude-fable-5"
       },
       {
+        "id": "claude-opus-5-6",
+        "shorthand": "anthropic.claude-opus-5-6"
+      },
+      {
+        "id": "claude-sonnet-5-6",
+        "shorthand": "anthropic.claude-sonnet-5-6"
+      },
+      {
         "id": "claude-opus-5-5",
         "shorthand": "anthropic.claude-opus-5-5"
       },
@@ -156,12 +176,14 @@
         "shorthand": "anthropic.claude-sonnet-4-6"
       },
       {
-        "id": "claude-opus-4-5",
-        "shorthand": "anthropic.claude-opus-4-5"
-      },
-      {
         "id": "claude-haiku-4-5",
         "shorthand": "anthropic.claude-haiku-4-5"
+      },
+      {
+        "id": "claude-opus-4-5",
+        "shorthand": "anthropic.claude-opus-4-5",
+        "deprecated": true,
+        "message": "Shorthand \"anthropic.claude-opus-4-5\" is deprecated: Anthropic retires claude-opus-4-5 on January 22, 2027, after which requests will fail. Migrate to \"anthropic.claude-opus-5-5\"."
       },
       {
         "id": "claude-sonnet-4-5",

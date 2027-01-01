@@ -26,6 +26,14 @@ const llm = useLlm("anthropic.claude-sonnet-5", {
 });
 ```
 
+::: warning Deprecated shorthands
+Anthropic retires `claude-opus-4-5` on **2027-01-22**. Switch from `anthropic.claude-opus-4-5` to `anthropic.claude-opus-5-5`, or to `anthropic.claude-opus-5-6` if your organization meets its [data retention requirement](#anthropic-specific-options).
+
+Anthropic retired `claude-sonnet-4-5` on 2026-11-30, so requests made with `anthropic.claude-sonnet-4-5` now fail. Switch to `anthropic.claude-sonnet-5-5` or `anthropic.claude-sonnet-5-6`.
+
+Both shorthands still resolve and emit a [deprecation warning](/llm/deprecations) on first use. These dates are for the Claude API. Amazon Bedrock sets its own schedule.
+:::
+
 <ImportModelNames provider="anthropic" />
 
 

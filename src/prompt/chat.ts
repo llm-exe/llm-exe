@@ -266,6 +266,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
   }
 
   protected isTemplate(message: IPromptChatMessages[number]): boolean {
+    if (message.role === "user" && !this.parseUserTemplates) {
+      return false;
+    }
     if (message.role === "assistant" && !this.parseAssistantTemplates) {
       return false;
     }

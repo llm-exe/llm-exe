@@ -1229,6 +1229,32 @@ describe("allowUnsafeAssistantTemplate option (#389)", () => {
   });
 });
 
+describe("validateInput with allowUnsafeUserTemplate", () => {
+  const userMessage = "Use {{customer.name}} and {{formatName ticket}}";
+
+  it("doesn't check a user message that is sent as written", () => {
+    const prompt = new ChatPrompt<{ ticket: string }>("Ticket {{ticket}}", {
+      allowUnsafeUserTemplate: false,
+      validateInput: "strict",
+    }).addUserMessage(userMessage);
+
+    expect(prompt.format({ ticket: "T-1" })).toEqual([
+      { role: "system", content: "Ticket T-1" },
+      { role: "user", content: userMessage },
+    ]);
+  });
+
+  it("still checks a user message that is rendered", () => {
+    const prompt = new ChatPrompt<{ ticket: string }>("Ticket {{ticket}}", {
+      validateInput: "strict",
+    }).addUserMessage("Use {{customer.name}}");
+
+    expect(() => prompt.format({ ticket: "T-1" })).toThrow(
+      expect.objectContaining({ code: "prompt.missing_template_variable" })
+    );
+  });
+});
+
 describe("ChatPrompt noEscape option (#961)", () => {
   const raw = `What's "<b>a</b>" & b < c`;
   const escaped = "What&#x27;s &quot;&lt;b&gt;a&lt;/b&gt;&quot; &amp; b &lt; c";

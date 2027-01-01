@@ -74,6 +74,14 @@ describe("anthropic config", () => {
         ["claude-opus-5", "high", "high"],
         ["claude-opus-5", "minimal", "low"],
         ["claude-opus-5", "medium", "medium"],
+        // Opus 5.6 and Sonnet 5.6 match via the "claude-opus-5" and
+        // "claude-sonnet-5" prefixes.
+        ["claude-opus-5-6", "high", "high"],
+        ["claude-opus-5-6", "medium", "medium"],
+        ["claude-opus-5-6", "minimal", "low"],
+        ["claude-sonnet-5-6", "high", "high"],
+        ["claude-sonnet-5-6", "medium", "medium"],
+        ["claude-sonnet-5-6", "minimal", "low"],
         ["claude-opus-4-8", "high", "xhigh"],
         ["claude-opus-4-8", "medium", "medium"],
         ["claude-sonnet-5", "high", "high"],
@@ -119,7 +127,9 @@ describe("anthropic config", () => {
         // back to the xhigh list above.
         for (const model of [
           "claude-opus-5",
+          "claude-opus-5-6",
           "claude-sonnet-5",
+          "claude-sonnet-5-6",
           "claude-haiku-5-5",
           "claude-fable-5",
           "claude-fable-5-1",
@@ -458,6 +468,8 @@ describe("anthropic config", () => {
       ["anthropic.claude-fable-5-2", "claude-fable-5-2"],
       ["anthropic.claude-fable-5-1", "claude-fable-5-1"],
       ["anthropic.claude-fable-5", "claude-fable-5"],
+      ["anthropic.claude-opus-5-6", "claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5", "claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5", "claude-haiku-5-5"],
@@ -749,6 +761,8 @@ describe("anthropic config", () => {
     });
 
     it.each([
+      ["anthropic.claude-opus-5-6", "claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5", "claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5", "claude-haiku-5-5"],
@@ -768,6 +782,8 @@ describe("anthropic config", () => {
     );
 
     it.each([
+      ["anthropic.claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5"],

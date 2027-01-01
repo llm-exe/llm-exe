@@ -177,6 +177,41 @@ export class CallableExecutor<I extends PlainObject | { input: string }, O> {
   }
 }
 
+/**
+ * Normalizes raw tool-call input into the object a callable handler receives.
+ *
+ * - Strings that look like a JSON object (`{...}`) are parsed. Invalid JSON
+ *   throws a typed `callable.invalid_input` error instead of silently passing
+ *   the raw string through.
+ * - Any other input (plain text, objects, arrays, etc.) keeps the existing
+ *   `ensureInputIsObject` behavior.
+ */
+function parseCallableInput(name: string, input: unknown): any {
+  if (typeof input === "string" && input.trim().startsWith("{")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(input);
+    } catch (error: any) {
+      throw new LlmExeError(
+        `[invalid input] The input for (${name}) is not valid JSON: ${error?.message ?? String(error)}`,
+        {
+          code: "callable.invalid_input",
+          context: {
+            operation: "UseExecutorsBase.parseCallableInput",
+            functionName: name,
+            expected: "valid JSON object string",
+            resolution:
+              "Pass a valid JSON-encoded object (e.g. JSON.stringify({ ... })).",
+          },
+          cause: error,
+        }
+      );
+    }
+    return ensureInputIsObject(parsed as any);
+  }
+  return ensureInputIsObject(input as any);
+}
+
 export abstract class UseExecutorsBase<
   I extends PlainObject | { input: string },
   O
@@ -226,7 +261,24 @@ export abstract class UseExecutorsBase<
           }
         );
       }
-      const result = await handler.execute(ensureInputIsObject(input) as any);
+      const parsedInput = parseCallableInput(name, input);
+      if (typeof handler._validateInput === "function") {
+        const validation = await handler.validateInput(parsedInput);
+        if (!validation.result) {
+          throw new LlmExeError(
+            validation?.attributes?.error ||
+              `[invalid input] The input for (${name}) failed validation.`,
+            {
+              code: "callable.validation_failed",
+              context: {
+                operation: "UseExecutorsBase.callFunction",
+                functionName: name,
+              },
+            }
+          );
+        }
+      }
+      const result = await handler.execute(parsedInput);
       return result;
     } catch (error: any) {
       // Public return shape preserved: callFunction returns the message string
@@ -251,7 +303,7 @@ export abstract class UseExecutorsBase<
         );
       }
       const result = await handler.validateInput(
-        ensureInputIsObject(input) as any
+        parseCallableInput(name, input)
       );
       return result;
     } catch (error: any) {

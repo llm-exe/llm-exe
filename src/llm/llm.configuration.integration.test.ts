@@ -30,6 +30,8 @@ beforeEach(() => {
           finish_reason: "stop",
         },
       ],
+      // Anthropic-shaped body, for the tests that call Claude providers.
+      content: [{ type: "text", text: '{"name":"Ada"}' }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     },
     headers: {},

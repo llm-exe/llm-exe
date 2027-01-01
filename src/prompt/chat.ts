@@ -2,6 +2,7 @@ import { maybeStringifyJSON } from "@/utils";
 import { assert } from "@/utils/modules/assert";
 import { BasePrompt } from "./_base";
 import {
+  IChatFunctionCallMessage,
   IChatMessages,
   IChatUserMessage,
   IChatMessageRole,
@@ -53,6 +54,13 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
    * Set `allowUnsafeUserTemplate: false` in options to disable.
    */
   private parseUserTemplates = true;
+
+  /**
+   * @property replayedToolResults - Tool results added by `addFromHistory`.
+   * They are recorded output, often text from outside the app, so they are
+   * sent as written and never rendered as templates.
+   */
+  private replayedToolResults = new WeakSet<object>();
 
   /**
    * new `ChatPrompt`
@@ -193,11 +201,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
    * @return ChatPrompt so it can be chained.
    */
 
-  addFunctionCallMessage(function_call?: {
-    name: string;
-    arguments: string;
-    id?: string;
-  }) {
+  addFunctionCallMessage(
+    function_call?: IChatFunctionCallMessage["function_call"]
+  ) {
     if (function_call) {
       this.messages.push({
         role: "function_call",
@@ -205,6 +211,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
           id: function_call.id,
           name: function_call.name,
           arguments: maybeStringifyJSON(function_call.arguments),
+          ...(function_call.thoughtSignature && {
+            thoughtSignature: function_call.thoughtSignature,
+          }),
         },
         content: null,
       });
@@ -214,6 +223,7 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
   }
   /**
    * addFromHistory Adds multiple messages at one time.
+   * Tool results are sent as written: `{{...}}` in them is not rendered.
    * @param history History of chat messages.
    * @return ChatPrompt so it can be chained.
    */
@@ -235,11 +245,18 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
             break;
           case "function":
             this.addFunctionMessage(message.content, message.name, message.id);
+            this.replayedToolResults.add(
+              this.messages[this.messages.length - 1]
+            );
             break;
         }
       }
     }
     return this;
+  }
+
+  protected isTemplate(message: IPromptChatMessages[number]): boolean {
+    return !this.replayedToolResults.has(message);
   }
 
   /**
@@ -400,6 +417,8 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
             break;
           }
         }
+      } else if (message.role === "function" && !this.isTemplate(message)) {
+        messagesOut.push({ ...message, content: message.content ?? "" });
       } else if (message.role === "function") {
         // Template `text` blocks and pass everything else (images) through
         // untouched. Unlike the user-message branch below, prompt filters are
@@ -603,6 +622,8 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
             break;
           }
         }
+      } else if (message.role === "function" && !this.isTemplate(message)) {
+        messagesOut.push({ ...message, content: message.content ?? "" });
       } else if (message.role === "function") {
         let content: string | IChatMessageContentDetailed[];
         if (Array.isArray(message.content)) {

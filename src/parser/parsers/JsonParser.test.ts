@@ -101,6 +101,9 @@ describe("llm-exe:parser/JsonParser", () => {
       expect((e as LlmExeError).message).toEqual(
         "instance.n is not of a type(s) number",
       );
+      expect((e as LlmExeError).context?.reason).toBe(
+        "schema_validation_failed",
+      );
       expect((e as LlmExeError).context?.schemaErrors).toEqual([
         "instance.n is not of a type(s) number",
         "instance.meta.score is not of a type(s) number",

@@ -1,3 +1,4 @@
+import { assertResponseShape } from "./_utils/assertResponseShape";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   Config,
@@ -41,12 +42,22 @@ export function OutputDeepSeekChat(
   result: DeepSeekResponse,
   _config?: Config<any>
 ) {
+  assertResponseShape(
+    Array.isArray(result?.choices) && result.choices.length > 0,
+    result,
+    {
+      operation: "OutputDeepSeekChat",
+      provider: _config?.provider ?? "deepseek.chat",
+      expected: "a non-empty choices array",
+    }
+  );
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "deepseek.unknown";
   const created = result.created;
 
-  const [_content, ..._options] = result?.choices || [];
+  const [_content, ..._options] = result.choices;
 
   const stopReason = _content?.finish_reason;
   const content = formatResult(_content);

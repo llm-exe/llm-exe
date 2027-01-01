@@ -109,6 +109,8 @@ A parser passed to `createLlmFunctionExecutor` only applies to the **text** path
 
 Tool calling is a loop: run the tool, add the result back to the conversation, and call the executor again. `functionId` is what ties a result back to the call that produced it — see [Dialogue](/state/dialogue) for storing the running history, and [`addFromHistory`](/prompt/chat) for replaying it into the next prompt.
 
+Gemini also puts a `thoughtSignature` on some tool calls and expects it back with them. When you add the calls above with `setToolCallMessage`, pass `item.thoughtSignature` along with the name, arguments, and id. If you use `llm.call()` directly, `dialogue.addFromOutput(output)` does that for you. For a call without one, llm-exe sends the placeholder Google documents, so older history still works, but [Google says](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thought-signatures) the placeholder makes answers worse. Pass the real one whenever you have it. The signature isn't sent to other providers.
+
 ## See Also
 
 - [Executor overview](/executor/) — the standard LLM executor and how types flow through it

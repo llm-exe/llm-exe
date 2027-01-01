@@ -114,7 +114,7 @@ Keep the empty-text check. An OpenAI refusal can arrive with `stopReason: "stop"
 | Gemini | `stop` | `max_tokens` | `safety` and others |
 | Ollama | `stop` | `length` | none |
 
-Tool calls have their own values, such as `tool_calls` or `tool_use`. Add them to `FINISHED` if you use this parser with tools.
+Tool calls have their own values, such as `tool_calls` or `tool_use`. Don't add them to `FINISHED`: the parser can then return the text and drop the tool call. If you use tools, pass this parser to [`createLlmFunctionExecutor`](/executor/openai-functions), which returns tool calls without running the parser.
 
 ## Using the `CustomParser` class directly
 

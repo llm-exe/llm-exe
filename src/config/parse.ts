@@ -161,10 +161,12 @@ function parseAutoSource(
  * Async for surface uniformity with the file/URL loaders. Browser-safe.
  */
 export async function parseExecutorConfig(
-  source: string,
+  text: string,
   opts: { format: Format } & ExecutorConfigPatch
 ): Promise<ExecutorConfig> {
   const { format, ...patch } = opts;
+  // Some Windows editors start a file with a byte order mark.
+  const source = text.replace(/^\uFEFF/, "");
   switch (format) {
     case "json":
       return parseJsonSource(source, patch);

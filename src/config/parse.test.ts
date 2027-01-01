@@ -134,6 +134,19 @@ describe("parseExecutorConfig", () => {
     ).rejects.toMatchObject({ code: "configuration.parse_failed" });
   });
 
+  // Some Windows editors start a UTF-8 file with this invisible character.
+  it.each([
+    ["json", JSON.stringify(expected)],
+    ["yaml", JSON.stringify(expected)],
+    ["markdown", "---\nprovider: openai.chat-mock.v1\n---\nSummarize: {{text}}"],
+    ["auto", JSON.stringify(expected)],
+    ["auto", "---\nprovider: openai.chat-mock.v1\n---\nSummarize: {{text}}"],
+  ] as const)("ignores a byte order mark before %s: %s", async (format, source) => {
+    await expect(
+      parseExecutorConfig(`\uFEFF${source}`, { format })
+    ).resolves.toEqual(await parseExecutorConfig(source, { format }));
+  });
+
   it("rejects a format it doesn't support instead of guessing", async () => {
     await expect(
       parseExecutorConfig(JSON.stringify(expected), {

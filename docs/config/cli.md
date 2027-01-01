@@ -20,7 +20,7 @@ npx llm-exe ./summarize.yml --data.text "Long article..."
 The result is written to stdout, so it works well with pipes and CI logs.
 
 ```bash
-npm test 2>&1 | llm-exe ./explain-failure.yml --stdin log
+npm test 2>&1 | llm-exe ./explain-failure.yml --stdin testOutput
 ```
 
 ## Write a Prompt File
@@ -51,7 +51,7 @@ llm-exe ./summarize.yml --data.text "Long article..."
 Dotted keys create nested objects.
 
 ```bash
-llm-exe ./hello.yml --data.user.name Greg
+llm-exe ./greet.yml --data.user.name Greg
 ```
 
 That becomes:
@@ -64,6 +64,10 @@ That becomes:
 }
 ```
 
+Some names belong to template helpers and built-in tags, such as `log`, `if`, `with`, `join` and `eq`. Don't use them as keys: `{{log}}` calls the helper instead of reading your value.
+
+Two braces escape characters like `<`, `&` and quotes as HTML. Use three when the model should see the text as it is. See [Escaping](/config/formats.html#escaping).
+
 Command-line values override values in the file. `data` is merged; top-level fields replace.
 
 ```bash
@@ -75,14 +79,14 @@ llm-exe ./summarize.yml --data.text "Different text" --model gpt-5.6-terra
 Use `--stdin <key>` to bind piped input to a data variable.
 
 ```bash
-npm test 2>&1 | llm-exe ./explain-failure.yml --stdin log
+npm test 2>&1 | llm-exe ./explain-failure.yml --stdin testOutput
 ```
 
 ```yaml
 # explain-failure.yml
 provider: openai.gpt-6-luna
 system: You are a senior engineer.
-message: "Explain why this failed and suggest a fix:\n\n{{log}}"
+message: "Explain why this failed and suggest a fix:\n\n{{{testOutput}}}"
 ```
 
 stdin is only read when `--stdin` is present.
@@ -126,6 +130,12 @@ One prompt file can feed another.
 ```bash
 llm-exe ./outline.yml --data.topic "rate limiting" \
   | llm-exe ./draft-from-outline.yml --stdin outline
+```
+
+```yaml
+# draft-from-outline.yml
+provider: openai.gpt-6-luna
+message: "Write a short article from this outline:\n\n{{{outline}}}"
 ```
 
 This is often enough for small local workflows and CI jobs.
@@ -245,4 +255,10 @@ Run the handler in your own code or shell script, then pass the result into anot
 ```bash
 forecast=$(curl -s "https://api.example.com/weather?city=Denver")
 echo "$forecast" | llm-exe ./answer.yml --stdin forecast --data.city Denver
+```
+
+```yaml
+# answer.yml
+provider: openai.gpt-6-luna
+message: "What is the weather in {{city}}? Answer from this forecast:\n\n{{{forecast}}}"
 ```

@@ -85,6 +85,17 @@ If the frontmatter has `message` and the body also has content, llm-exe throws `
 
 Markdown files can use `\n` or `\r\n` line endings.
 
+## Escaping
+
+`{{text}}` escapes its value as HTML, so `can't` reaches the model as `can&#x27;t`. Three braces insert the value as it is:
+
+```yaml
+provider: openai.gpt-6-luna
+message: "Explain this error: {{{error}}}"
+```
+
+Use three braces for logs, code, JSON and the output of another prompt.
+
 ## Parser Alias
 
 `output` is accepted as an alias for `parser`.

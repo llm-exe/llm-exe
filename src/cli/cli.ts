@@ -1,21 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { runCli } from "./runCli";
-
-// Read version from the package.json above the built bin (dist/cli/cli.js ->
-// ../../package.json). Works for both CJS and ESM output and any install
-// layout; falls back gracefully if it can't be resolved.
-function readVersion(): string {
-  try {
-    const scriptPath = process.argv[1];
-    const pkgPath = resolve(dirname(scriptPath), "../../package.json");
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string };
-    return pkg.version ?? "unknown";
-  } catch {
-    return "unknown";
-  }
-}
+import { readVersion } from "./version";
 
 function readStdin(): Promise<string> {
   return new Promise((resolveFn) => {
@@ -39,7 +24,7 @@ runCli(process.argv.slice(2), {
   stdout: (text) => write(process.stdout, text),
   stderr: (text) => write(process.stderr, text),
   readStdin,
-  version: readVersion(),
+  version: readVersion(process.argv[1]),
 })
   .then((code) => {
     process.exitCode = code;

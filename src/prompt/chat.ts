@@ -42,6 +42,7 @@ export interface ChatPrompt<I extends Record<string, any>>
  * The chat prompt can be used with models such as gpt-3.5.turbo and gpt-4+.
  * @extends BasePrompt
  */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- merged with the ChatPrompt interface on purpose
 export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
   /**
    * @property type - Prompt type (chat)

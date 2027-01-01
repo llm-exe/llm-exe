@@ -76,6 +76,7 @@ export interface CallableExecutor<I, O> extends CallableExecutorCore {
  * A class representing a CallableExecutor.
  * @class CallableExecutor
  */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- merged with the CallableExecutor interface on purpose
 export class CallableExecutor<I extends PlainObject | { input: string }, O> {
   public name: string;
   public key: string;

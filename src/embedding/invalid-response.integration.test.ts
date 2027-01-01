@@ -63,6 +63,7 @@ const invalidBodies: [name: string, body: string, contentType: string][] = [
   ],
   ["an empty object", "{}", "application/json"],
   ["an empty text body", "", "text/plain"],
+  ["a null body", "null", "application/json"],
 ];
 
 async function callAndCatch(provider: Provider): Promise<unknown> {
@@ -89,20 +90,6 @@ describe("embeddings: HTTP 200 with a body that is not an embedding", () => {
       }
     );
   });
-
-  // Cohere reads the body before checking it, so null is a separate case there.
-  it.each(["openai", "titan"] as const)(
-    "%s rejects a null body with a typed error",
-    async (provider) => {
-      respondWith("null", "application/json");
-
-      const error = await callAndCatch(provider);
-
-      expect(isLlmExeError(error, "embedding.invalid_response_shape")).toBe(
-        true
-      );
-    }
-  );
 
   it("openai rejects an empty data array", async () => {
     respondWith(JSON.stringify({ data: [] }), "application/json");

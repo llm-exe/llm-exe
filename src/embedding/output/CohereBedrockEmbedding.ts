@@ -1,6 +1,7 @@
 import { CohereBedrockEmbeddingApiResponseOutput } from "@/types";
 import { BaseEmbeddingOutput } from "@/embedding/output/BaseEmbeddingOutput";
 import { deepClone } from "@/utils/modules/deepClone";
+import { assertResponseShape } from "@/llm/output/_utils/assertResponseShape";
 import { getBedrockTokenCounts } from "@/llm/output/_utils/getBedrockTokenCounts";
 import { LlmExeError } from "@/errors";
 
@@ -70,6 +71,14 @@ export function CohereBedrockEmbedding(
   config: { model?: string },
   headers?: Record<string, string>
 ) {
+  // resolveEmbeddings checks the shape, but a null body never gets that far.
+  assertResponseShape(result !== null, result, {
+    operation: "CohereBedrockEmbedding",
+    provider: "amazon:cohere.embedding",
+    expected: "an object with embeddings",
+    code: "embedding.invalid_response_shape",
+  });
+
   // Cohere on Bedrock returns token counts only in response headers, not the
   // body (verified against embed-v4, 2026-06: no billed_units).
   const headerUsage = getBedrockTokenCounts(headers);

@@ -1,4 +1,5 @@
 import { assertResponseShape } from "./_utils/assertResponseShape";
+import { getChatCompletionRefusal } from "./_utils/getChatCompletionRefusal";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   Config,
@@ -73,5 +74,6 @@ export function OutputDeepSeekChat(
     stopReason,
     content,
     options,
+    ...getChatCompletionRefusal(_content),
   };
 }

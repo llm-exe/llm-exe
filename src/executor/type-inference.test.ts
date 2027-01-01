@@ -234,6 +234,11 @@ describe("hook registration type inference", () => {
     >["usage"];
     assertType<IsNotAny<Usage>>();
 
+    type Refusal = ReturnType<
+      NonNullable<Metadata["handlerOutput"]>["getResult"]
+    >["refusal"];
+    assertType<Equal<Refusal, string | undefined>>();
+
     // The second argument is the executor's own identity metadata.
     assertType<Equal<Parameters<OnHook>[1]["name"], string>>();
 

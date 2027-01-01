@@ -1,4 +1,5 @@
 import { assertResponseShape } from "./_utils/assertResponseShape";
+import { getChatCompletionRefusal } from "./_utils/getChatCompletionRefusal";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   XAiResponse,
@@ -67,5 +68,6 @@ export function OutputXAIChat(result: XAiResponse, _config?: Config<any>) {
     stopReason,
     content,
     options,
+    ...getChatCompletionRefusal(_content),
   };
 }

@@ -38,7 +38,7 @@ export interface OutputOpenAIChatChoiceFunction
         arguments: string;
       };
     }[];
-    refusal: null;
+    refusal: string | null;
     annotations: any[];
   };
   finish_reason: Extract<"tool_calls" | "stop", "tool_calls">;
@@ -48,8 +48,9 @@ export interface OutputOpenAIChatChoiceMessage
   extends OutputOpenAIChatChoiceBase {
   message: {
     role: Extract<IChatMessageRole, "assistant">;
-    content: string;
+    content: string | null;
     tool_calls: null;
+    refusal?: string | null;
   };
   finish_reason: Exclude<"tool_calls" | "stop", "tool_calls">;
 }
@@ -392,6 +393,12 @@ export interface OutputResult {
   name?: string;
   created: number;
   stopReason: string;
+  /**
+   * The provider's refusal text. Absent unless the provider sent one. It is not
+   * part of `content` or `getResultText()`. With several choices, this is the
+   * first choice's, like `stopReason`.
+   */
+  refusal?: string;
   content: OutputResultContent[];
   options?: OutputResultContent[][];
   usage: OutputUsage;

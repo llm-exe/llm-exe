@@ -108,6 +108,20 @@ describe("llm-exe:output/BaseLlmOutput", () => {
     expect(result.stopReason).toBe("stop");
   });
 
+  it("keeps a refusal and adds no field when there is none", () => {
+    const refusal = "I can't help with that.";
+    expect(BaseLlmOutput({ ...mockResult, refusal }).getResult().refusal).toBe(
+      refusal
+    );
+    for (const result of [
+      mockResult,
+      { ...mockResult, refusal: undefined },
+      { ...mockResult, refusal: "" },
+    ]) {
+      expect(BaseLlmOutput(result).getResult()).not.toHaveProperty("refusal");
+    }
+  });
+
   it("getResultText returns the text from content[0] by default", () => {
     const output = BaseLlmOutput(mockResult);
     expect(output.getResultText()).toBe("Test content");

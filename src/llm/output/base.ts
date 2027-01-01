@@ -9,6 +9,7 @@ export function BaseLlmOutput(
   result: Omit<OutputResult, BaseLlmOutput2Optional> &
     Partial<Pick<OutputResult, BaseLlmOutput2Optional>>
 ) {
+  const refusal = result.refusal ? { refusal: result.refusal } : {};
   const __result = Object.freeze({
     id: result.id || uuid(),
     name: result.name,
@@ -28,6 +29,7 @@ export function BaseLlmOutput(
       options: __result.options,
       content: __result.content,
       stopReason: __result.stopReason,
+      ...refusal,
     };
   }
 

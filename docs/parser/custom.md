@@ -80,7 +80,7 @@ const result = await executor.execute({ text: "I love this!" });
 
 ## Detecting incomplete replies
 
-A reply can be cut off by the token limit, blocked by a content filter, or refused. The `string` parser returns whatever text came back, which may be half a sentence or `""`, and `onSuccess` still fires. To treat these as failures, read the provider's stop reason from `context.execution.handlerOutput` in a custom parser:
+A reply can be cut off by the token limit, blocked by a content filter, or refused. The `string` parser returns whatever text came back, which may be half a sentence or `""`, and `onSuccess` still fires. To treat these as failures, read the refusal text and the provider's stop reason from `context.execution.handlerOutput` in a custom parser:
 
 ```ts
 import { createCustomParser } from "llm-exe";
@@ -88,14 +88,18 @@ import { createCustomParser } from "llm-exe";
 const FINISHED = ["stop", "end_turn", "stop_sequence"];
 
 const completeText = createCustomParser("completeText", (text, context) => {
-  const stopReason: string | undefined =
-    context.execution.handlerOutput?.getResult().stopReason;
+  const result = context.execution.handlerOutput?.getResult();
+  const refusal: string | undefined = result?.refusal;
+  const stopReason: string | undefined = result?.stopReason;
 
+  if (refusal) {
+    throw new Error(`Refused: ${refusal}`);
+  }
   if (stopReason && !FINISHED.includes(stopReason)) {
     throw new Error(`Incomplete reply (${stopReason})`);
   }
   if (!text.trim()) {
-    throw new Error("Empty reply. The model may have refused.");
+    throw new Error("Empty reply");
   }
   return text; // string
 });
@@ -103,7 +107,9 @@ const completeText = createCustomParser("completeText", (text, context) => {
 
 An error thrown here rejects `execute()` and fires `onError`.
 
-Keep the empty-text check. An OpenAI refusal can arrive with `stopReason: "stop"` and no text, and the refusal message is not included in the result.
+Check `refusal` as well as `stopReason`. An OpenAI refusal can arrive with `stopReason: "stop"` and no text. Its message is in `getResult().refusal`, not in the text your parser receives. The field is there only when the provider sent a refusal message. llm-exe reads it from OpenAI, xAI, DeepSeek and OpenAI-compatible replies.
+
+Keep the empty-text check too, because an empty reply doesn't always come with a refusal message.
 
 `stopReason` is the provider's own value, not a normalized one (Gemini's is lowercased). Common values:
 

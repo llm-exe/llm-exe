@@ -61,7 +61,13 @@ export async function useLlm_call(
     })
   );
 
-  const applyOptions = mapOptions(transformBody, _options, config);
+  const applyOptions = mapOptions(
+    transformBody,
+    _options,
+    config,
+    state.model,
+    state.extraBody,
+  );
 
   // Merge raw provider fields last, before serialization and AWS signing.
   // This is intentionally shallow: an explicit nested object replaces its mapping.

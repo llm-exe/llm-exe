@@ -3,7 +3,9 @@ import { Config, LlmExecutorWithFunctionsOptions } from "@/interfaces";
 export function mapOptions(
   input: Record<string, any>,
   options: LlmExecutorWithFunctionsOptions<any> | undefined,
-  config: Config
+  config: Config,
+  model?: string,
+  extraBody?: Record<string, unknown>
 ): Record<string, any> {
   if (!config?.mapOptions || !options) {
     return input;
@@ -19,7 +21,9 @@ export function mapOptions(
       options.functionCall,
       options,
       result,
-      config
+      config,
+      model,
+      extraBody
     );
 
     if (mapping._clearFunctions) {

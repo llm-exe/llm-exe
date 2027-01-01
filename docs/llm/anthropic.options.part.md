@@ -23,7 +23,7 @@
 >
 > Because `effort` enables thinking, and Anthropic disallows sampling parameters while thinking is active, llm-exe drops `temperature` and `topK`, and drops `topP` unless it is `>= 0.95`, whenever `effort` enables thinking — so the request stays valid.
 >
-> A forced `tool_choice` (`functionCall: "any"` or a named tool) is incompatible with **extended** thinking (the 4.5 `enabled` path); llm-exe throws a clear error rather than send a request the API rejects. Adaptive thinking (4.6+/5) permits forced tool use, so it is allowed.
+> A forced `tool_choice` (`functionCall: "any"` or a named tool) is incompatible with **extended** thinking (the 4.5 `enabled` path); llm-exe throws a clear error rather than send a request the API rejects. Compatible models allow forced tool use with adaptive thinking, but Opus 5.5/5.6, Sonnet 5.5/5.6, Fable 5.1/5.2 and Mythos 5.1/5.2 reject forced tool use regardless of thinking. Use `functionCall: "auto"` and ask for the tool in the prompt instead.
 >
 > **Assistant prefills:** the 4.6+/5 generation (`claude-opus-4-6`, `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5`, `claude-opus-5-5`, `claude-sonnet-4-6`, `claude-sonnet-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5`, `claude-fable-5-1`, `claude-fable-5-2`) rejects a prompt whose **last** message has the `assistant` role. If you end a prompt that way on one of these models, llm-exe logs a `console.warn` and still sends the request, which the Anthropic API answers with a 400 — drop the trailing assistant message, or use a 4.5-generation model (`claude-opus-4-5`, `claude-sonnet-4-5`, `claude-haiku-4-5`), which still supports prefills.
 

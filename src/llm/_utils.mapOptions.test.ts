@@ -49,7 +49,9 @@ describe("mapOptions", () => {
       "auto",
       options,
       input,
-      config
+      config,
+      undefined,
+      undefined
     );
   });
 

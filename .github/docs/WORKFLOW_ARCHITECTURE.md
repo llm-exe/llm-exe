@@ -246,6 +246,8 @@ Every workflow, every event it accepts, every cron expression, and every job-lev
 
 Concurrency on `agent-run.yml` is keyed by agent identity (not by ref), so two different agents can run side by side but a tester run cannot collide with another tester run.
 
+`docs-sync.yml` and `docs-sync-trigger.yml` also set `queue: max`, so up to 100 runs wait in line. Every other group has GitHub's default queue: one pending run, which a newer run cancels and replaces.
+
 ---
 
 ## 4. External Dependency Catalog
@@ -922,9 +924,9 @@ This workflow is standalone like `test-github-action.yml`: it does not interact 
 |-------|-------|
 | Trigger | `push` to `development` on `.github/workflows/**`, `.github/actions/**`, `.github/vitals/**`, `scripts/maintain.sh`, `scripts/agents/config.sh`, `scripts/agents/prompts/**`, `package.json`. Docs and agent logs are left out so doc PRs do not retrigger it. |
 | Permissions | `contents: read`; the dispatch uses the `llm-exe-bot[bot]` App token |
-| Concurrency | `docs-sync-trigger`, `cancel-in-progress: false` |
+| Concurrency | `docs-sync-trigger`, `cancel-in-progress: false`, `queue: max` |
 | Behavior | Diffs `github.event.before` against `HEAD` for those paths and, if anything changed, dispatches `docs-sync.yml` on `development` with the comma-separated list as `target`. |
-| Known limit | A concurrency group holds one pending run. In a burst of merges GitHub cancels the older pending run, and that push's files are not synced. |
+| Known limit | At most 100 runs can be pending. GitHub cancels any past that, and those pushes' files are not synced. |
 
 ### 9.21. `docs-sync.yml` - Keeps the deep dives in sync
 
@@ -933,7 +935,7 @@ This workflow is standalone like `test-github-action.yml`: it does not interact 
 | Trigger | `workflow_dispatch` with `target` (string) and `full_refresh` (boolean, default false). Usually dispatched by `docs-sync-trigger.yml`. |
 | Permissions | `contents: write`, `pull-requests: write`, `issues: write` |
 | Timeout | 30 minutes for the job; the prompt gives the agent a 10-minute budget |
-| Concurrency | `docs-sync`, `cancel-in-progress: false` |
+| Concurrency | `docs-sync`, `cancel-in-progress: false`, `queue: max` |
 | Agent | `claude-code-action@v1`, `--max-turns 80`, model `vars.ANTHROPIC_OPUS_LATEST` or `claude-opus-4-6`, tools `Bash,Read,Write,Edit,Glob,Grep,WebFetch` |
 | Behavior | Resolves the changed file list, builds the prompt from `scripts/agents/prompts/docs-sync.md`, and runs the agent on `agent/docs-sync/<YYYY-MM-DD>`. Exits without an agent run when the list is empty. |
 | Output | Draft PR to `development` touching only `.github/docs/`, plus a run log. No PR when nothing is out of date. |

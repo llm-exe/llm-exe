@@ -21,9 +21,13 @@ on:
         type: boolean
         default: false
 
+# One run at a time, because every run on the same day uses the same branch.
+# Pending runs wait in line: each has its own target list, and the default queue
+# keeps one and cancels the rest.
 concurrency:
   group: docs-sync
   cancel-in-progress: false
+  queue: max
 
 permissions:
   # Minimum needed:

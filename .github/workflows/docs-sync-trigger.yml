@@ -21,9 +21,12 @@ on:
       - 'scripts/agents/prompts/**'
       - 'package.json'
 
+# Each run only knows the files in its own push, so pending runs wait in line.
+# The default queue keeps one and cancels the rest.
 concurrency:
   group: docs-sync-trigger
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read

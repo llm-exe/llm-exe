@@ -12,6 +12,7 @@ llm-exe ships typed shorthands for the most common Gemini models so you do not h
 | Shorthand                      | Default model            |
 | ------------------------------ | ------------------------ |
 | `google.chat.v1`               | _none — set `model`_     |
+| `google.gemini-4-carbon`       | `gemini-4-carbon`        |
 | `google.gemini-3.1-flash-lite` | `gemini-3.1-flash-lite`  |
 | `google.gemini-3.5-flash`      | `gemini-3.5-flash`       |
 | `google.gemini-3.5-flash-lite` | `gemini-3.5-flash-lite`  |
@@ -20,10 +21,14 @@ llm-exe ships typed shorthands for the most common Gemini models so you do not h
 | `google.gemini-3.8-flash`      | `gemini-3.8-flash`       |
 | `google.gemini-2.5-flash-lite` | `gemini-2.5-flash-lite`  |
 
-Google now serves requests for `gemini-3.5-flash` with `gemini-3.6-flash`, and requests for `gemini-3.7-flash` with `gemini-3.8-flash` (the response's `modelVersion` names the model that answered). It has announced no shutdown date for either, so both shorthands keep working without a deprecation warning. For new code, use `google.gemini-3.8-flash`.
+Google now serves requests for `gemini-3.5-flash` with `gemini-3.6-flash`, and requests for `gemini-3.7-flash` with `gemini-3.8-flash` (the response's `modelVersion` names the model that answered). It has announced no shutdown date for either, so both shorthands keep working without a deprecation warning. For new code, use `google.gemini-3.8-flash`, or `google.gemini-4-carbon` for harder reasoning work.
+
+::: warning Gemini 4 Carbon needs a paid project
+Google gives free-tier API keys no quota for `gemini-4-carbon`, so every call from a free-tier project returns a 429 (checked 2027-01-01).
+:::
 
 ::: warning Gemini 2.5 access
-Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. `google.gemini-2.5-flash` and `google.gemini-2.5-pro` are also deprecated (see the table below), and llm-exe warns on them. `google.gemini-2.5-flash-lite` is not deprecated. For a new project, use a 3.x shorthand.
+Google limits the 2.5 models to projects that have used them before, so a new project gets a 404 from `google.gemini-2.5-flash`, `google.gemini-2.5-flash-lite`, and `google.gemini-2.5-pro`. `google.gemini-2.5-flash` and `google.gemini-2.5-pro` are also deprecated (see the table below), and llm-exe warns on them. `google.gemini-2.5-flash-lite` is not deprecated. For a new project, use a newer shorthand.
 :::
 
 ### Deprecated shorthands
@@ -34,7 +39,7 @@ when used. Migrate to an active shorthand above.
 | Shorthand                      | Default model           | Status                                                     |
 | ------------------------------ | ----------------------- | ---------------------------------------------------------- |
 | `google.gemini-2.5-flash`      | `gemini-2.5-flash`      | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.5-flash-lite`, a Flash-Lite model. Migrate to `google.gemini-3.8-flash` to stay on the Flash tier. |
-| `google.gemini-2.5-pro`        | `gemini-2.5-pro`        | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.8-flash`, a Flash-tier model. Migrate to `google.gemini-3.8-flash`. llm-exe has no Pro-tier Gemini shorthand yet (#812). |
+| `google.gemini-2.5-pro`        | `gemini-2.5-pro`        | Deprecated by Google. From 2026-12-01 its requests go to `gemini-3.8-flash`, a Flash-tier model. Migrate to `google.gemini-3.8-flash`, the replacement Google names, or to `google.gemini-4-carbon`, its strongest reasoning model. |
 | `google.gemini-2.0-flash`      | `gemini-2.0-flash`      | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-2.0-flash-lite` | `gemini-2.0-flash-lite` | Shut down on 2026-06-01 — requests will fail at the API      |
 | `google.gemini-1.5-pro`        | `gemini-1.5-pro`        | Shut down on 2025-09-29 — requests will fail at the API      |
@@ -83,7 +88,7 @@ In addition to the generic options, the following options are Gemini-specific an
 | ------------ | ------ | ---------------- | -------------------------------------------------------------------- |
 | model        | string | —                | The model to use. Must be specified when using `google.chat.v1`. See Google Gemini Docs |
 | geminiApiKey | string | undefined        | API key for Google. See [authentication](/llm/gemini#authentication) |
-| effort       | string | undefined        | Maps to `generationConfig.thinkingConfig.thinkingBudget`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`, sent as budgets of 1024, 1024, 8192, and 24576 tokens. Sent for every Gemini 2.5 or later model, including all the 3.x shorthands; dropped on earlier models or for a value outside that list. |
+| effort       | string | undefined        | Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. On Gemini 2.5 and 3.x models it maps to `generationConfig.thinkingConfig.thinkingBudget`, as budgets of 1024, 1024, 8192, and 24576 tokens. On `gemini-4-*` and `gemini-helium` it maps to `generationConfig.thinkingConfig.thinkingLevel`; the `gemini-4-*` models have no `"minimal"` level, so they get `"low"`. Dropped on earlier models or for a value outside that list. |
 
 > [!NOTE]
 > Besides `model`, `geminiApiKey`, and `effort`, the Gemini provider maps the [generic options](/llm/generic) `temperature`, `topP`, `maxTokens` (sent as `maxOutputTokens`), and `stopSequences`, all under `generationConfig`.

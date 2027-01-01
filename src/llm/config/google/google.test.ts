@@ -201,6 +201,39 @@ describe("google configuration", () => {
       });
     });
 
+    it.each([
+      ["gemini-4-carbon", "minimal", "low"],
+      ["gemini-4-carbon", "low", "low"],
+      ["gemini-4-carbon", "medium", "medium"],
+      ["gemini-4-carbon", "high", "high"],
+      ["gemini-4-neon", "high", "high"],
+      ["gemini-helium", "minimal", "minimal"],
+      ["gemini-helium", "high", "high"],
+    ])("sends %s a thinking level for effort %s", (model, effort, level) => {
+      const body = mapBody(googleChatV1.mapBody, {
+        model,
+        prompt: "hi",
+        effort,
+        maxTokens: 128,
+      });
+      expect(body.generationConfig).toEqual({
+        maxOutputTokens: 128,
+        thinkingConfig: { thinkingLevel: level },
+      });
+    });
+
+    it.each(["max", 123, undefined])(
+      "sends gemini-4-carbon no thinkingConfig for effort %s",
+      (effort) => {
+        const body = mapBody(googleChatV1.mapBody, {
+          model: "gemini-4-carbon",
+          prompt: "hi",
+          effort,
+        });
+        expect(body).not.toHaveProperty("generationConfig");
+      }
+    );
+
     it("omits thinkingConfig entirely when effort is not supported", () => {
       const body = mapBody(googleChatV1.mapBody, {
         model: "gemini-2.0-flash",
@@ -411,6 +444,31 @@ describe("google configuration", () => {
     });
   });
 
+  describe("gemini-4-carbon", () => {
+    const carbon = google["google.gemini-4-carbon"] as Config;
+
+    it("should be based on googleChatV1 configuration", () => {
+      expect(carbon.endpoint).toEqual(googleChatV1.endpoint);
+      expect(carbon.method).toEqual(googleChatV1.method);
+      expect(carbon.headers).toEqual(googleChatV1.headers);
+      expect(carbon.deprecated).toBeUndefined();
+    });
+
+    it("should send its model and effort in the request body", () => {
+      expect(
+        mapBody(carbon.mapBody, {
+          prompt: "Hello",
+          // the model the shorthand resolves to, as the llm passes it through
+          model: carbon.options.model.default,
+          effort: "high",
+        })
+      ).toMatchObject({
+        model: "gemini-4-carbon",
+        generationConfig: { thinkingConfig: { thinkingLevel: "high" } },
+      });
+    });
+  });
+
   describe("3.x flash shorthands", () => {
     it.each([
       "google.gemini-3.5-flash",
@@ -486,10 +544,10 @@ describe("google configuration", () => {
       }
     );
 
-    it("google.gemini-2.5-pro says plainly that its replacement is Flash-tier", () => {
+    it("google.gemini-2.5-pro also names a model above the Flash tier (#812)", () => {
       expect(
         (google["google.gemini-2.5-pro"] as Config).deprecated?.message
-      ).toMatch(/Migrate to "google\.gemini-3\.8-flash" \(also Flash-tier/);
+      ).toContain('"google.gemini-4-carbon", its strongest reasoning model');
     });
 
     it("should be based on googleChatV1 configuration", () => {
@@ -510,9 +568,10 @@ describe("google configuration", () => {
       [
         "google.gemini-2.0-flash-lite",
         "gemini-2.0-flash-lite",
-        "google.gemini-3.1-flash-lite",
+        // 3.1-flash-lite shuts down on 2027-05-07
+        "google.gemini-3.5-flash-lite",
       ],
-      ["google.gemini-1.5-pro", "gemini-1.5-pro", "google.gemini-3.8-flash"],
+      ["google.gemini-1.5-pro", "gemini-1.5-pro", "google.gemini-4-carbon"],
     ] as const)(
       "%s should still resolve to %s but be marked deprecated",
       (shorthand, expectedModel, migrateTo) => {

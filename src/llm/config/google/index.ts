@@ -21,6 +21,14 @@ function supportsThinkingBudget(model: unknown) {
   return major > 2 || (major === 2 && minor >= 5);
 }
 
+/**
+ * Gemini 4 and Helium document named thinking levels instead of a token budget,
+ * and their names have no minor version for supportsThinkingBudget to read.
+ */
+function usesThinkingLevel(model: unknown) {
+  return typeof model === "string" && /^gemini-(?:4|helium)(?:-|$)/.test(model);
+}
+
 const googleGeminiChatV1: Config = {
   key: "google.chat.v1",
   provider: "google.chat",
@@ -57,12 +65,22 @@ const googleGeminiChatV1: Config = {
     },
     effort: {
       key: "generationConfig.thinkingConfig.thinkingBudget",
-      transform: (v, _s) => {
+      transform: (v, _s, output) => {
         if (
-          supportsThinkingBudget(_s.model) &&
-          typeof v === "string" &&
-          ["minimal", "low", "medium", "high"].includes(v)
+          typeof v !== "string" ||
+          !["minimal", "low", "medium", "high"].includes(v)
         ) {
+          return undefined;
+        }
+        if (usesThinkingLevel(_s.model)) {
+          // Of these models, only Helium has a "minimal" level.
+          output["generationConfig.thinkingConfig.thinkingLevel"] =
+            v === "minimal" && !_s.model.startsWith("gemini-helium")
+              ? "low"
+              : v;
+          return undefined;
+        }
+        if (supportsThinkingBudget(_s.model)) {
           if (v === "low" || v === "minimal") {
             return 1024;
           } else if (v === "medium") {
@@ -102,6 +120,10 @@ const googleGeminiChatV1: Config = {
 export const google = {
   "google.chat.v1": googleGeminiChatV1,
 
+  "google.gemini-4-carbon": withDefaultModel(
+    googleGeminiChatV1,
+    "gemini-4-carbon"
+  ),
   "google.gemini-3.1-flash-lite": withDefaultModel(
     googleGeminiChatV1,
     "gemini-3.1-flash-lite"
@@ -150,7 +172,7 @@ export const google = {
   ...deprecateShorthand("google.gemini-2.5-pro", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-2.5-pro"),
     message:
-      'Model "google.gemini-2.5-pro" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.8-flash, a Flash-tier model. Migrate to "google.gemini-3.8-flash" (also Flash-tier; llm-exe has no Pro-tier Gemini shorthand yet).',
+      'Model "google.gemini-2.5-pro" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.8-flash, a Flash-tier model. Migrate to "google.gemini-3.8-flash", the replacement Google names, or to "google.gemini-4-carbon", its strongest reasoning model.',
   }),
 
   // Deprecated
@@ -164,11 +186,11 @@ export const google = {
   ...deprecateShorthand("google.gemini-2.0-flash-lite", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-2.0-flash-lite"),
     message:
-      'Model "google.gemini-2.0-flash-lite" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to "google.gemini-3.1-flash-lite".',
+      'Model "google.gemini-2.0-flash-lite" was shut down by Google on 2026-06-01 and will fail at the API. Migrate to "google.gemini-3.5-flash-lite".',
   }),
   ...deprecateShorthand("google.gemini-1.5-pro", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-1.5-pro"),
     message:
-      'Model "google.gemini-1.5-pro" was shut down by Google on 2025-09-29 and will fail at the API. Migrate to "google.gemini-3.8-flash".',
+      'Model "google.gemini-1.5-pro" was shut down by Google on 2025-09-29 and will fail at the API. Migrate to "google.gemini-3.8-flash", or to "google.gemini-4-carbon", Google\'s strongest reasoning model.',
   }),
 };

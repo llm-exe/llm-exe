@@ -27,7 +27,7 @@ npm test 2>&1 | llm-exe ./explain-failure.yml --stdin log
 
 ```yaml
 # summarize.yml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Summarize: {{text}}"
 parser: string
 ```
@@ -67,7 +67,7 @@ That becomes:
 Command-line values override values in the file. `data` is merged; top-level fields replace.
 
 ```bash
-llm-exe ./summarize.yml --data.text "Different text" --model gpt-4.1
+llm-exe ./summarize.yml --data.text "Different text" --model gpt-5.6-terra
 ```
 
 ## Pipe stdin
@@ -80,7 +80,7 @@ npm test 2>&1 | llm-exe ./explain-failure.yml --stdin log
 
 ```yaml
 # explain-failure.yml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 system: You are a senior engineer.
 message: "Explain why this failed and suggest a fix:\n\n{{log}}"
 ```
@@ -93,7 +93,7 @@ Prompt files can use llm-exe parsers.
 
 ```yaml
 # extract.yml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Extract sentiment from: {{text}}"
 parser: json
 parserOptions:
@@ -143,7 +143,7 @@ Set a template value. Dotted keys are nested.
 Override `model` in the file.
 
 **`--provider <value>`**  
-Override `provider` in the file. This is the same value you would pass to [`useLlm`](/llm/index.html), such as `openai.gpt-4o-mini` or `openai.chat.v1`.
+Override `provider` in the file. This is the same value you would pass to [`useLlm`](/llm/index.html), such as `openai.gpt-6-luna` or `openai.chat.v1`.
 
 **`--parser <value>`**  
 Override `parser` in the file.
@@ -217,7 +217,7 @@ llm-exe ./hello.yml
 A prompt file can include function schemas.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: What is the weather in {{city}}?
 data:
   city: Denver

@@ -8,7 +8,7 @@ description: "Write a prompt file once, run it from the CLI, and reuse it from T
 Prompt files let you keep a prompt, model, parser, and default input in one file.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Summarize: {{text}}"
 parser: string
 data:
@@ -46,7 +46,7 @@ Examples:
 The parser is the important part. A prompt file is not just "send this text to an LLM." It can still use llm-exe parsers.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Extract sentiment from: {{text}}"
 parser: json
 parserOptions:
@@ -108,7 +108,7 @@ You do not have to start from a file. You can normalize an object with `loadExec
 import { executorFromConfig, loadExecutorConfig } from "llm-exe";
 
 const config = loadExecutorConfig({
-  provider: "openai.gpt-4o-mini",
+  provider: "openai.gpt-6-luna",
   message: "Hello {{name}}",
   data: {
     name: "Greg",
@@ -137,7 +137,7 @@ Markdown is useful for longer prompts:
 
 ```markdown
 ---
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 parser: string
 data:
   topic: rate limiting
@@ -187,7 +187,7 @@ const executor = executorFromConfig(config, {
 Function schemas are data, so they can live in a prompt file.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: What is the weather in {{city}}?
 data:
   city: Denver

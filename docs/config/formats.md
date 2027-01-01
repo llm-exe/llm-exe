@@ -12,7 +12,7 @@ All three formats load into the same prompt file shape.
 ## Fields
 
 **provider** (required)  
-The same value you would pass to [`useLlm`](/llm/index.html): a model shorthand like `openai.gpt-4o-mini`, or a generic provider key like `openai.chat.v1`.
+The same value you would pass to [`useLlm`](/llm/index.html): a model shorthand like `openai.gpt-6-luna`, or a generic provider key like `openai.chat.v1`.
 
 **message** (required)  
 The user message. This can be a Handlebars template. It must not be empty.
@@ -42,7 +42,7 @@ Default template variables.
 
 ```json
 {
-  "provider": "openai.gpt-4o-mini",
+  "provider": "openai.gpt-6-luna",
   "system": "You are a helpful summarizer.",
   "message": "Summarize: {{text}}",
   "parser": "string",
@@ -55,7 +55,7 @@ Default template variables.
 ## YAML
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 system: You are a helpful summarizer.
 message: "Summarize: {{text}}"
 parser: string
@@ -69,7 +69,7 @@ Markdown uses YAML frontmatter for file fields. The body becomes `message`.
 
 ```markdown
 ---
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 system: You are a helpful summarizer.
 parser: string
 data:
@@ -90,7 +90,7 @@ Markdown files can use `\n` or `\r\n` line endings.
 `output` is accepted as an alias for `parser`.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: Return a JSON object for {{input}}
 output: json
 ```
@@ -134,7 +134,7 @@ const config = await parseExecutorConfig(source, {
 Parser options are plain data, so they can live in the prompt file.
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Extract the sentiment from: {{text}}"
 parser: json
 parserOptions:
@@ -152,18 +152,21 @@ data:
 
 ```yaml
 provider: openai.chat.v1
-model: gpt-4o-mini
+model: gpt-6-luna
 message: "Answer briefly: {{question}}"
 llmOptions:
+  effort: none
   temperature: 0
 data:
   question: What is llm-exe?
 ```
 
+`gpt-6-luna` only takes a `temperature` when `effort` is `none`. See [OpenAI](/llm/openai.html) for the details.
+
 Use provider shorthands when you want:
 
 ```yaml
-provider: openai.gpt-4o-mini
+provider: openai.gpt-6-luna
 message: "Answer briefly: {{question}}"
 ```
 

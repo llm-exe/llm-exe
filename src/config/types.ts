@@ -9,7 +9,7 @@ import type { CoreExecutorExecuteOptions, LlmExecutorHooks } from "@/types";
 export type Format = "json" | "yaml" | "markdown" | "auto";
 
 /**
- * A `useLlm` provider key — e.g. "openai.chat.v1", "openai.gpt-4.1",
+ * A `useLlm` provider key — e.g. "openai.chat.v1", "openai.gpt-6-luna",
  * "openai.chat-mock.v1". NOT a friendly vendor name like "openai".
  */
 export type ProviderKey = keyof typeof configs;

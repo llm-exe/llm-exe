@@ -27,13 +27,13 @@ describe("parseArgs", () => {
     const args = parseArgs([
       "f.yml",
       "--model",
-      "gpt-4o",
+      "gpt-5.6-terra",
       "--provider",
       "openai.chat.v1",
       "--parser",
       "json",
     ]);
-    expect(args.model).toBe("gpt-4o");
+    expect(args.model).toBe("gpt-5.6-terra");
     expect(args.provider).toBe("openai.chat.v1");
     expect(args.parser).toBe("json");
   });

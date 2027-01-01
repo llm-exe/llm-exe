@@ -6,6 +6,9 @@ import {
   createLlmFunctionExecutor,
 } from "@/executor/_functions";
 import type { LlmExecutor } from "@/executor/llm";
+import type { BaseParser } from "@/parser";
+import type { BasePrompt } from "@/prompt";
+import type { BaseLlm } from "@/types";
 import { normalizeConfig, mergeData } from "./normalize";
 import type {
   ExecutorConfig,
@@ -17,7 +20,14 @@ import type {
 // `LlmExecutorWithFunctions` extends `LlmExecutor`, so the base type covers
 // both branches. The base is used so `.execute(input)` accepts a single
 // argument; the function subclass requires a second.
-type AnyConfigExecutor = LlmExecutor<any, any, any, any>;
+//
+// A config can't say what its parser returns, so the result is `unknown`. Its
+// parser reads text or a whole reply depending on the branch, hence `never`.
+type ConfigExecutor = LlmExecutor<
+  BaseLlm,
+  BasePrompt<Record<string, unknown>>,
+  BaseParser<unknown, never>
+>;
 
 /**
  * Validate and normalize a config object into an `ExecutorConfig`. Browser-safe.
@@ -42,7 +52,7 @@ export function loadExecutorConfig(
 export function executorFromConfig(
   config: ExecutorConfig,
   createOptions?: ExecutorCreateOptions
-): AnyConfigExecutor {
+): ConfigExecutor {
   const llmOptions = {
     ...config.llmOptions,
     ...(config.model ? { model: config.model } : {}),
@@ -87,5 +97,5 @@ export function runConfig(
     ...config.executorOptions,
     ...overrides?.executorOptions,
   };
-  return executor.execute(data as any, executorOptions);
+  return executor.execute(data, executorOptions);
 }

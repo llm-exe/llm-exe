@@ -120,7 +120,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     });
 
     const result = await executor.execute(
-      (config.data ?? {}) as any,
+      config.data ?? {},
       config.executorOptions
     );
 

@@ -48,6 +48,15 @@ describe("executorFromConfig", () => {
     expect(result as unknown as string).toContain("explicit input");
   });
 
+  it("types the result as unknown, because a config can't say what it returns", async () => {
+    const executor = executorFromConfig(config);
+    const result = await executor.execute({ text: "hi" });
+    // @ts-expect-error unknown must be narrowed before use. `any` would allow this.
+    expect(result.length).toBeGreaterThan(0);
+    // @ts-expect-error the input is an object of template variables
+    await expect(executor.execute("hi")).resolves.toBeDefined();
+  });
+
   it("forwards createOptions (hooks) to construction", async () => {
     const onComplete = jest.fn();
     const executor = executorFromConfig(config, { hooks: { onComplete } });

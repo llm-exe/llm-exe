@@ -6,6 +6,15 @@ const base = {
   message: "Summarize: {{text}}",
 };
 
+function thrownBy(config: unknown): unknown {
+  try {
+    normalizeConfig(config);
+  } catch (error) {
+    return error;
+  }
+  throw new Error("normalizeConfig accepted the config");
+}
+
 describe("mergeData", () => {
   it("returns base when override is undefined", () => {
     expect(mergeData({ a: 1 }, undefined)).toEqual({ a: 1 });
@@ -87,37 +96,24 @@ describe("normalizeConfig", () => {
     expect(result.data).toEqual({ a: 1, nested: { x: 1, y: 2 } });
   });
 
-  it("throws invalid_config for an unknown provider", () => {
-    expect.assertions(2);
-    try {
-      normalizeConfig({ ...base, provider: "not.a.real.provider" });
-    } catch (error) {
-      expect(isLlmExeError(error)).toBe(true);
-      expect((error as any).code).toBe("configuration.invalid_config");
+  it.each(["openai", "toString", "__proto__"])(
+    "names the rejected provider and a valid one for %s",
+    (provider) => {
+      expect(thrownBy({ ...base, provider })).toMatchObject({
+        code: "configuration.invalid_config",
+        message: `Invalid executor config at \`provider\`: expected a useLlm key such as "openai.chat.v1", not "${provider}".`,
+        context: { availableProviders: expect.arrayContaining(["openai.chat.v1"]) },
+      });
     }
-  });
+  );
 
-  it("throws invalid_config when message is missing", () => {
-    try {
-      normalizeConfig({ provider: "openai.chat-mock.v1" });
-    } catch (error) {
-      expect((error as any).code).toBe("configuration.invalid_config");
-    }
-  });
-
-  it("throws invalid_config for a whitespace-only message", () => {
-    try {
-      normalizeConfig({ ...base, message: "   " });
-    } catch (error) {
-      expect((error as any).code).toBe("configuration.invalid_config");
-    }
-  });
-
-  it("throws invalid_config when given a non-object", () => {
-    try {
-      normalizeConfig("not an object");
-    } catch (error) {
-      expect((error as any).code).toBe("configuration.invalid_config");
-    }
+  it.each([
+    ["message is missing", { provider: "openai.chat-mock.v1" }],
+    ["message is only whitespace", { ...base, message: "   " }],
+    ["the config is not an object", "not an object"],
+  ])("throws invalid_config when %s", (_, config) => {
+    const error = thrownBy(config);
+    expect(isLlmExeError(error)).toBe(true);
+    expect(error).toMatchObject({ code: "configuration.invalid_config" });
   });
 });

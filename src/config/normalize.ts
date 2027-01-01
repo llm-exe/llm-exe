@@ -113,9 +113,10 @@ export function normalizeConfig(
   // schema guarantees provider/message are non-empty strings and types match
   const config = validate(merged);
 
-  if (!(config.provider in configs)) {
+  if (!Object.prototype.hasOwnProperty.call(configs, config.provider)) {
     throw configInvalidError({
       field: "provider",
+      expected: `a useLlm key such as "openai.chat.v1", not "${config.provider}"`,
       received: config.provider,
       availableProviders: Object.keys(configs),
     });

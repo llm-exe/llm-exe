@@ -8,7 +8,7 @@ import { configInvalidError } from "./errors";
  * `provider` and `parser` are plain strings here on purpose: the schema is a
  * static literal and cannot express `keyof typeof configs`, and `createParser`
  * is the single source of truth for parser-name validity. `normalizeConfig`
- * does the runtime `provider in configs` check (better error); `createParser`
+ * checks the provider against the known ones (better error); `createParser`
  * throws on a bad parser name at assembly time.
  */
 export const executorConfigSchema = {

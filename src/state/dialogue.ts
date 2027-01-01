@@ -77,7 +77,7 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
     name: string,
     id?: string
   ) {
-    if (content) {
+    if (content || content === "") {
       this.value.push({
         role: "function",
         id,

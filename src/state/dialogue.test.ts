@@ -541,11 +541,20 @@ describe("llm-exe:state/Dialogue", () => {
       expect(history[2].content).toEqual("Assistant msg");
     });
 
-    it("does not set function message with empty content", () => {
+    it("keeps an empty tool result paired with its call when restoring history", () => {
       const dialogue = new Dialogue("main");
-      dialogue.setFunctionMessage("", "test_fn");
+      dialogue.addToolCallMessage({ name: "search", arguments: "{}", id: "call_1" });
+      dialogue.addToolMessage("", "search", "call_1");
+
       const history = dialogue.getHistory();
-      expect(history).toHaveLength(0);
+      expect(history).toHaveLength(2);
+      expect(history[1]).toEqual({
+        role: "function",
+        name: "search",
+        id: "call_1",
+        content: "",
+      });
+      expect(new Dialogue("copy").setHistory(history).getHistory()).toEqual(history);
     });
 
     it("setFunctionMessage with id parameter", () => {

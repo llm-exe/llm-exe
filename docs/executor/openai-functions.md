@@ -16,7 +16,11 @@ To take advantage of tool calling with OpenAI, Anthropic, and other providers th
 ::: tip Tool calls on gpt-6-luna
 OpenAI's Chat Completions API rejects function tools on `gpt-6-luna` unless reasoning effort is `"none"` (HTTP 400: "Function tools with reasoning_effort are not supported"). Pass `effort: "none"` as in the example below. If you send tools without setting `effort`, llm-exe sends `"none"` for you on this model.
 
-llm-exe applies the same default to `gpt-6.1-terra`, but OpenAI's [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) says its tool calling requires the Responses API, which llm-exe doesn't use. Test tool calls on that model before you rely on them.
+The same goes for `gpt-6.1-terra`.
+:::
+
+::: warning GPT-6 models without tool calling
+`gpt-6-astra` (also `openai.gpt-6`), `gpt-6.1-sol`, `gpt-6.2-sol` and `gpt-6.3-astra` take function tools only on OpenAI's Responses API, which llm-exe doesn't use. Passing `functions` to one of them throws `configuration.incompatible_options` before the request is sent.
 :::
 
 ```ts{13,14,15,16,17,18,19,20,21,26,27}

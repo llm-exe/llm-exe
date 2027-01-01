@@ -390,13 +390,7 @@ describe("openai configuration", () => {
     });
 
     it("does not affect other models with tools", async () => {
-      for (const model of [
-        "gpt-6-astra",
-        "gpt-6.3-astra",
-        "gpt-6.2-sol",
-        "gpt-5.6-sol",
-        "gpt-4o-mini",
-      ]) {
+      for (const model of ["gpt-5.6-sol", "gpt-4o-mini"]) {
         const llm = useLlm("openai.chat.v1", {
           model,
           openAiApiKey: "sk-test",
@@ -405,6 +399,45 @@ describe("openai configuration", () => {
         expect(outgoingBody.model).toBe(model);
         expect(outgoingBody.reasoning_effort).toBeUndefined();
       }
+    });
+
+    it.each([
+      "gpt-6-astra",
+      "gpt-6.1-sol",
+      "gpt-6.2-sol",
+      "gpt-6.3-astra",
+      "gpt-6.2-sol-2026-11-17",
+    ])("rejects tools on %s before sending a request (#1109)", async (model) => {
+      const fetchSpy = jest.spyOn(globalThis, "fetch");
+      const llm = useLlm("openai.chat.v1", { model, openAiApiKey: "sk-test" });
+
+      for (const functionCall of ["auto", "none", undefined] as const) {
+        await expect(
+          llm.call(messages, { functionCall, functions: [getWeather] })
+        ).rejects.toMatchObject({
+          code: "configuration.incompatible_options",
+          message: expect.stringContaining(model),
+          context: { resolution: expect.stringContaining("openai.gpt-6-luna") },
+        });
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "openai.gpt-6",
+      "openai.gpt-6-astra",
+      "openai.gpt-6.1-sol",
+      "openai.gpt-6.2-sol",
+      "openai.gpt-6.3-astra",
+    ] as const)("%s rejects tools and still works without them", async (shorthand) => {
+      const llm = useLlm(shorthand, { openAiApiKey: "sk-test" });
+
+      await expect(
+        llm.call(messages, { functions: [getWeather] })
+      ).rejects.toMatchObject({ code: "configuration.incompatible_options" });
+
+      await llm.call(messages, { functions: [] });
+      expect(outgoingBody).not.toHaveProperty("tools");
     });
 
     it("extraBody still wins over the default", async () => {

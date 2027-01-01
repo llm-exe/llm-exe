@@ -40,6 +40,12 @@ export function createOpenAiCompatibleConfiguration<
    */
   toolCallDefaultEffort?: (model: string) => string | undefined;
   /**
+   * Called with the model when tools are attached. Throw here for a model that
+   * can't take function tools at this endpoint, so the call fails with a clear
+   * error before any request is sent (#1109).
+   */
+  assertToolsSupported?: (model: string) => void;
+  /**
    * When `true`, a call fails fast with `configuration.missing_option` before
    * any request is sent if no API key resolves (#981). Off by default, because
    * custom configs built on this factory often point at keyless servers
@@ -195,6 +201,7 @@ export function createOpenAiCompatibleConfiguration<
           },
         }));
         const model = currentInput?.model;
+        if (typeof model === "string") overrides.assertToolsSupported?.(model);
         const defaultEffort =
           toolCallDefaultEffort &&
           typeof model === "string" &&

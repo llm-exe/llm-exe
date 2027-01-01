@@ -107,6 +107,17 @@ describe("combineJsonl", () => {
     }
   });
 
+  it("includes the provider's reason when the stream ends with an error line", () => {
+    const jsonl = `
+      {"model":"m","created_at":"2025-03-08T16:58:03.782Z","message":{"role":"assistant","content":"Hel"},"done":false}
+      {"error":"model runner has stopped"}
+    `;
+
+    expect(() => combineJsonl(jsonl)).toThrow(
+      "No line found where done = true. model runner has stopped"
+    );
+  });
+
   it("throws LlmExeError with llm.invalid_jsonl_response when no done line found", () => {
     const jsonl = `
       {"created_at":"2023-01-01","done":false,"message":{"content":"Ok"}}

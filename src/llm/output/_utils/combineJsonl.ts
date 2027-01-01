@@ -1,5 +1,5 @@
 import { CombinedJsonLResult, OutputResultContent } from "@/interfaces";
-import { LlmExeError } from "@/errors";
+import { LlmExeError, parseProviderErrorGeneric } from "@/errors";
 
 export function combineJsonl<T extends Record<string, any> = any>(
   jsonl: string
@@ -58,7 +58,11 @@ export function combineJsonl<T extends Record<string, any> = any>(
   // Identify the final line (with done=true). We'll assume exactly one final line.
   const finalLine = lines.find((line) => line.done === true);
   if (!finalLine) {
-    throw new LlmExeError("No line found where done = true.", {
+    const reason = parseProviderErrorGeneric({
+      bodyJson: lines.find((line) => line.error),
+    }).message;
+    const message = "No line found where done = true.";
+    throw new LlmExeError(reason ? `${message} ${reason}` : message, {
       code: "llm.invalid_jsonl_response",
       context: {
         operation: "combineJsonl",

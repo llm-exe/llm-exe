@@ -4,7 +4,7 @@ import type { CoreExecutorExecuteOptions, LlmExecutorHooks } from "@/types";
 
 /**
  * Serialization formats a config can arrive in. `auto` is best-effort
- * detection (JSON → YAML → markdown) for sources whose extension is unknown.
+ * detection (JSON → markdown → YAML) for sources whose extension is unknown.
  */
 export type Format = "json" | "yaml" | "markdown" | "auto";
 

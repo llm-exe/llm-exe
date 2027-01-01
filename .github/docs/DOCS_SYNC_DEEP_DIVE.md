@@ -215,7 +215,7 @@ flowchart TB
     end
 ```
 
-Concurrency group is `docs-sync` with `cancel-in-progress: false`; the trigger workflow uses its own group, `docs-sync-trigger`, with the same setting. A run in progress is never cancelled, but each group holds at most one pending run: when a third run arrives, GitHub cancels the one that was pending. Each run only knows its own push range (or its own `target`), so a cancelled pending run takes its file list with it and no later run picks those files up. To recover, dispatch `docs-sync.yml` with the missed paths as `target`, or with `full_refresh`.
+Concurrency group is `docs-sync` with `cancel-in-progress: false` and `queue: max`; the trigger workflow uses its own group, `docs-sync-trigger`, with the same settings. Each group runs one at a time and the other runs wait in line. GitHub's default keeps only the newest pending run and cancels the rest, which would lose files here: each run only knows its own push range (or its own `target`). A burst of N source merges therefore costs N agent runs, one after another. Every run that day starts from `development` and uses the same branch name, so the agent has to add its work to the branch and PR an earlier run pushed. A group holds up to 100 pending runs and GitHub cancels any past that; to recover one, dispatch `docs-sync.yml` with the missed paths as `target`, or with `full_refresh`.
 
 [Back to top](#navigate)
 
@@ -576,8 +576,8 @@ flowchart TB
     F7E --> F7X
 
     F8["Several source pushes merge\nwithin seconds of each other"]:::fail
-    F8 --> F8E["a pending trigger or sync run is cancelled\nits changed files are never synced"]:::effect
-    F8X["dispatch docs-sync.yml with target\nset to the missed paths"]:::fix
+    F8 --> F8E["runs wait in line, one agent run per push\npast 100 pending, GitHub cancels new ones"]:::effect
+    F8X["if one was cancelled, dispatch docs-sync.yml\nwith target set to the missed paths"]:::fix
     F8E --> F8X
 ```
 
@@ -598,7 +598,7 @@ flowchart LR
     K4["Path filter"]:::k --- V4["workflows, actions, vitals, maintain.sh, config.sh, prompts, package.json"]:::v
     K5["Permissions"]:::k --- V5["contents/PR/issues: write"]:::v
     K6["Timeout"]:::k --- V6["30 minutes"]:::v
-    K7["Concurrency"]:::k --- V7["docs-sync, running job never cancelled,\nat most one pending run"]:::v
+    K7["Concurrency"]:::k --- V7["docs-sync, one run at a time,\nup to 100 pending (queue: max)"]:::v
     K8["Identity"]:::k --- V8["llm-exe-bot[bot] via App token"]:::v
     K9["Model"]:::k --- V9["vars.ANTHROPIC_OPUS_LATEST or claude-opus-4-6"]:::v
     K10["Max turns"]:::k --- V10["80"]:::v

@@ -210,7 +210,7 @@ const parser = createParser("listToArray");
 
 :::
 
-**When it throws.** Every non-empty line must be a list item, so the parser throws an `LlmExeError` with code `parser.parse_failed` instead of guessing:
+**When it throws.** Either every non-empty line has a list marker or none do, and a single line needs one. Otherwise the parser throws an `LlmExeError` with code `parser.parse_failed` instead of guessing:
 
 | Situation | Error message | `context.reason` |
 | --- | --- | --- |

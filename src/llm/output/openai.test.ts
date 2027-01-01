@@ -212,7 +212,7 @@ describe("OutputOpenAIChat", () => {
     );
   });
 
-  it("handles tool call with non-JSON arguments", () => {
+  it("rejects non-JSON tool arguments without exposing the input", () => {
     const response = {
       ...baseResponse,
       choices: [
@@ -234,13 +234,11 @@ describe("OutputOpenAIChat", () => {
       ],
     };
 
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content[0]).toEqual({
-      type: "function_use",
-      functionId: "call_1",
-      name: "echo",
-      input: {},
-    });
+    const run = () => OutputOpenAIChat(response as any);
+    expect(run).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
+    expect(run).not.toThrow(/plain text not json/);
   });
 
   it("preserves response id and created timestamp", () => {

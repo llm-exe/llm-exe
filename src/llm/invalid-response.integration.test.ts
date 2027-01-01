@@ -14,7 +14,6 @@ import {
   createChatPrompt,
   createLlmExecutor,
   createParser,
-  isLlmExeError,
   useLlm,
 } from "@/index";
 
@@ -159,7 +158,7 @@ describe("ollama.chat.v1 responses", () => {
   it.each([
     ["an HTML page", "<html>Sign in</html>", "text/html"],
     ["an empty text body", "", "text/plain"],
-    ["an NDJSON error line", '{"error":"overloaded"}', "application/x-ndjson"],
+    ["an empty JSON object", "{}", "application/json"],
   ])("rejects %s with a typed error", async (_name, body, contentType) => {
     respondWith(body, contentType);
 
@@ -174,22 +173,21 @@ describe("ollama.chat.v1 responses", () => {
     expect((await callOllama()).getResultText()).toBe("Hello");
   });
 
-  // Bug (#1076): apiRequest parses application/json bodies, but the Ollama
-  // transform expects the raw JSONL text, so it throws a raw TypeError
-  // ("jsonl.trim is not a function"). Change to `it` once fixed.
-  it.failing(
-    "reads a single-object completion sent as application/json",
-    async () => {
-      respondWith(ollamaLine, "application/json; charset=utf-8");
+  it("reads a single-object completion sent as application/json", async () => {
+    respondWith(ollamaLine, "application/json; charset=utf-8");
 
-      expect((await callOllama()).getResultText()).toBe("Hello");
+    expect((await callOllama()).getResultText()).toBe("Hello");
+  });
+
+  it.each(["application/json", "application/x-ndjson"])(
+    "rejects an %s error body with a typed error that gives the reason",
+    async (contentType) => {
+      respondWith('{"error":"overloaded"}', contentType);
+
+      await expect(callOllama()).rejects.toMatchObject({
+        code: "llm.invalid_jsonl_response",
+        message: expect.stringContaining("overloaded"),
+      });
     }
   );
-
-  it.failing("rejects an application/json error body with a typed error", async () => {
-    respondWith('{"error":"overloaded"}', "application/json");
-
-    const error = await callOllama().catch((e: unknown) => e);
-    expect(isLlmExeError(error)).toBe(true);
-  });
 });

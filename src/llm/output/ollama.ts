@@ -1,8 +1,14 @@
 import { combineJsonl } from "./_utils/combineJsonl";
 import { Config, OllamaResponse } from "@/types";
 
-export function OutputOllamaChat(result: string, _config?: Config<any>) {
-  const combined = combineJsonl<OllamaResponse>(result);
+export function OutputOllamaChat(
+  result: string | OllamaResponse,
+  _config?: Config<any>
+) {
+  // apiRequest has already parsed the body when it came as application/json.
+  const combined = combineJsonl<OllamaResponse>(
+    typeof result === "string" ? result : JSON.stringify(result)
+  );
 
   const name =
     combined.result.model ||

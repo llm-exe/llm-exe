@@ -1,3 +1,5 @@
+import type Handlebars from "handlebars";
+
 export function _registerPartials(partials: any[], instance: typeof Handlebars ) {
     if (partials && Array.isArray(partials)) {
       for (const partial of partials) {

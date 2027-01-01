@@ -20,7 +20,7 @@ export function createCallableExecutor<
 
 export class UseExecutors<
   I extends PlainObject | { input: string },
-  O extends any
+  O
 > extends UseExecutorsBase<I, O> {
   constructor(handlers: CallableExecutor<I, O>[]) {
     super(handlers);
@@ -29,7 +29,7 @@ export class UseExecutors<
 
 export function useExecutors<
   I extends PlainObject | { input: string },
-  O extends any
+  O
 >(
   executors: [
     ...(CallableExecutor<any, any> | CallableExecutorInput<any, any>)[]

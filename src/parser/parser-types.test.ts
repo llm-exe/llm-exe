@@ -55,6 +55,7 @@ describe("llm-exe:parser/type inference", () => {
       age: 42,
     });
 
+    // eslint-disable-next-line no-constant-condition -- compile-time checks only, never run
     if (false) {
       // @ts-expect-error age must remain a number from the schema.
       acceptCreatedJsonOutput({ name: "Greg", age: "42" });

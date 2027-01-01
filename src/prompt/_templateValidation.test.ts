@@ -310,7 +310,6 @@ describe("_templateValidation", () => {
 
     it("does not traverse inherited properties", () => {
       class Parent {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         inherited: any = 1;
       }
       class Child extends Parent {}

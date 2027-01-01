@@ -1,3 +1,4 @@
+import type Handlebars from "handlebars";
 import { _registerHelpers } from "@/utils/modules/handlebars/utils/registerHelpers";
 
 describe("_registerHelpers", () => {

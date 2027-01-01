@@ -49,6 +49,21 @@ describe("pick function", () => {
     expect(result).toEqual({});
   });
 
+  it("should pick from an object without a prototype", () => {
+    const withoutPrototype = Object.assign(Object.create(null), obj);
+    expect(pick(withoutPrototype, ["name"])).toEqual({ name: "John" });
+  });
+
+  it("should pick from an object with its own hasOwnProperty key", () => {
+    const shadowed = { ...obj, hasOwnProperty: "not a function" };
+    expect(pick(shadowed, ["name"])).toEqual({ name: "John" });
+  });
+
+  it("should not pick inherited keys", () => {
+    const inherited = Object.create(obj) as TestObject;
+    expect(pick(inherited, ["name"])).toEqual({});
+  });
+
   it("should not mutate the original object", () => {
     const originalObj = { ...obj };
     pick(obj, ["name", "job"]);

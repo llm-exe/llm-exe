@@ -1,3 +1,4 @@
+import type Handlebars from "handlebars";
 import { _registerPartials } from "@/utils/modules/handlebars/utils/registerPartials";
 
 describe("_registerPartials", () => {

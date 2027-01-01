@@ -1,3 +1,5 @@
+import type Handlebars from "handlebars";
+
 export function _registerHelpers(helpers: any[], instance: typeof Handlebars) {
     if (helpers && Array.isArray(helpers)) {
       for (const helper of helpers) {

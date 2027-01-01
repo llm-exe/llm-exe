@@ -5,7 +5,9 @@ export const maybeStringifyJSON = (objOrMaybeString: any): string => {
   try {
     const result = JSON.stringify(objOrMaybeString);
     return result;
-  } catch (error) {}
+  } catch (error) {
+    /* not serializable (circular, BigInt, a throwing toJSON): return "" */
+  }
   return "";
 };
 

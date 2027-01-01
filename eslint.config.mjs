@@ -19,6 +19,11 @@ export default [
   },
   js.configs.recommended,
   {
+    // CommonJS modules: this defines exports, require and module
+    files: ["src/utils/modules/handlebars/mock/*.js"],
+    languageOptions: { sourceType: "commonjs" },
+  },
+  {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: {
       parser,

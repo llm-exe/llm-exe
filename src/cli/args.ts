@@ -118,6 +118,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
     }
     if (VALUE_FLAGS.has(name)) {
       const value = takeValue();
+      if (name === "stdin" && FORBIDDEN_KEYS.has(value)) {
+        throw new Error(`Illegal key "${value}" in --stdin`);
+      }
       if (name === "stdin") result.stdinKey = value;
       else if (name === "model") result.model = value;
       else if (name === "provider") result.provider = value;

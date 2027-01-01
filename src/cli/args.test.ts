@@ -79,6 +79,12 @@ describe("parseArgs", () => {
     );
   });
 
+  it("rejects the same keys in --stdin", () => {
+    for (const key of ["__proto__", "constructor", "prototype"]) {
+      expect(() => parseArgs(["f.yml", "--stdin", key])).toThrow(/Illegal key/);
+    }
+  });
+
   it("throws on a second positional argument", () => {
     expect(() => parseArgs(["a.yml", "b.yml"])).toThrow(/Unexpected argument/);
   });

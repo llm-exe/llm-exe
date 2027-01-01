@@ -20,7 +20,7 @@ Hello World, you said Hello.`;
 export async function helloWorldReasoning(llm: BaseLlm, input: string) {
   const prompt = createPrompt("chat", PROMPT)
 
-  prompt.addUserMessage(input)
+  prompt.addUserMessage("{{{input}}}")
 
   const parser = createParser("string");
 
@@ -29,7 +29,7 @@ export async function helloWorldReasoning(llm: BaseLlm, input: string) {
     llm,
     prompt,
     parser,
-  }).execute({});
+  }).execute({ input });
 }
 // #endregion function
 // #endregion file

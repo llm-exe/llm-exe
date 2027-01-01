@@ -78,7 +78,7 @@ export const INSTRUCTION = `Based on the current state of the conversation, resp
 const prompt = (_values: IdentifyIntentInput) =>
   createPrompt<IdentifyIntentInput>("chat", PROMPT)
     .addChatHistoryPlaceholder("chatHistory")
-    .addUserMessage(_values.input)
+    .addUserMessage("{{{input}}}")
     .addSystemMessage(INSTRUCTION);
 // #endregion prompt
 

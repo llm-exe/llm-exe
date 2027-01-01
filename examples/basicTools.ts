@@ -42,7 +42,7 @@ export async function llmUsingToolsSimple(message: string, history: any[]) {
   prompt.addFromHistory(history);
 
   if (message) {
-    prompt.addUserMessage(message);
+    prompt.addUserMessage("{{{message}}}");
   }
 
   const parser = createParser("string");
@@ -51,5 +51,5 @@ export async function llmUsingToolsSimple(message: string, history: any[]) {
     llm,
     prompt,
     parser,
-  }).execute({}, { functions: tools, functionCall: "auto" });
+  }).execute({ message }, { functions: tools, functionCall: "auto" });
 }

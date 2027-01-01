@@ -39,7 +39,7 @@ const llm = useLlm("openai.gpt-6-luna");
 // The first argument is the system message.
 // Add a user message that references your input variable.
 const prompt = createChatPrompt<{ input: string }>("Talk like a pirate.")
-  .addUserMessage("{{input}}");
+  .addUserMessage("{{{input}}}");
 
 const executor = createLlmExecutor({
   llm,
@@ -67,7 +67,7 @@ const response = await executor.execute({ input: "Hello!" });
 ```
 
 ::: tip
-Passing a value as `{ input }` does **not** automatically append a user message — your prompt must reference it (for example with `{{input}}` in a template or by calling `.addUserMessage("{{input}}")`). The chat prompt always renders exactly the messages you build.
+Passing a value as `{ input }` does **not** automatically append a user message — your prompt must reference it (for example with <code v-pre>{{{input}}}</code> in a template or by calling <code v-pre>.addUserMessage("{{{input}}}")</code>). The chat prompt always renders exactly the messages you build.
 :::
 
 ### CommonJS

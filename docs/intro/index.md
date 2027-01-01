@@ -80,13 +80,15 @@ export async function YesOrNoBot<I extends string>(input: I) {
 
   const prompt = llmExe
     .createChatPrompt(instruction)
-    .addUserMessage(input)
+    .addUserMessage("{{{input}}}")
     .addUserMessage(`yes or no:`);
 
   const parser = llmExe.createParser("stringExtract", { enum: ["yes", "no"] });
   return llmExe.createLlmExecutor({ llm, prompt, parser }).execute({ input });
 }
 ```
+
+Reference user text as a template variable, as above, instead of passing it straight to `addUserMessage(input)`. Messages are templates, so any <code v-pre>{{...}}</code> in the user's text would be treated as template code. The triple braces send the text [without HTML escaping](/prompt/#html-escaping).
 
 This is a simple example, but to highlight some key differences:
 - The example uses OpenAI, but you could use a different model from a different vendor.

@@ -120,6 +120,10 @@ const googleGeminiChatV1: Config = {
 export const google = {
   "google.chat.v1": googleGeminiChatV1,
 
+  "google.gemini-4-carbon": withDefaultModel(
+    googleGeminiChatV1,
+    "gemini-4-carbon"
+  ),
   "google.gemini-3.1-flash-lite": withDefaultModel(
     googleGeminiChatV1,
     "gemini-3.1-flash-lite"
@@ -168,7 +172,7 @@ export const google = {
   ...deprecateShorthand("google.gemini-2.5-pro", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-2.5-pro"),
     message:
-      'Model "google.gemini-2.5-pro" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.8-flash, a Flash-tier model. Migrate to "google.gemini-3.8-flash" (also Flash-tier; llm-exe has no Pro-tier Gemini shorthand yet).',
+      'Model "google.gemini-2.5-pro" is deprecated by Google. From 2026-12-01, Google re-routes its requests to gemini-3.8-flash, a Flash-tier model. Migrate to "google.gemini-3.8-flash", the replacement Google names, or to "google.gemini-4-carbon", its strongest reasoning model.',
   }),
 
   // Deprecated
@@ -187,6 +191,6 @@ export const google = {
   ...deprecateShorthand("google.gemini-1.5-pro", {
     config: withDefaultModel(googleGeminiChatV1, "gemini-1.5-pro"),
     message:
-      'Model "google.gemini-1.5-pro" was shut down by Google on 2025-09-29 and will fail at the API. Migrate to "google.gemini-3.8-flash".',
+      'Model "google.gemini-1.5-pro" was shut down by Google on 2025-09-29 and will fail at the API. Migrate to "google.gemini-3.8-flash", or to "google.gemini-4-carbon", Google\'s strongest reasoning model.',
   }),
 };

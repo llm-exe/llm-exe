@@ -839,6 +839,9 @@ export type AllUseLlmOptions = AllLlm & {
     input: Omit<AnthropicRequest, "model">;
   };
   // Google
+  "google.gemini-4-carbon": {
+    input: Omit<GeminiRequest, "model">;
+  };
   "google.gemini-2.5-flash": {
     input: Omit<GeminiRequest, "model">;
   };

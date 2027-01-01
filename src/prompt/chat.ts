@@ -56,6 +56,13 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
   private parseUserTemplates = true;
 
   /**
+   * @property parseAssistantTemplates - Whether or not to allow parsing
+   * assistant messages with the template engine. Defaults to true.
+   * Set `allowUnsafeAssistantTemplate: false` in options to disable.
+   */
+  private parseAssistantTemplates = true;
+
+  /**
    * @property replayedToolResults - Tool results added by `addFromHistory`.
    * They are recorded output, often text from outside the app, so they are
    * sent as written and never rendered as templates.
@@ -74,6 +81,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
     super(initialSystemPromptMessage, options);
     if (typeof options?.allowUnsafeUserTemplate === "boolean") {
       this.parseUserTemplates = options?.allowUnsafeUserTemplate;
+    }
+    if (typeof options?.allowUnsafeAssistantTemplate === "boolean") {
+      this.parseAssistantTemplates = options?.allowUnsafeAssistantTemplate;
     }
   }
 
@@ -256,6 +266,9 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
   }
 
   protected isTemplate(message: IPromptChatMessages[number]): boolean {
+    if (message.role === "assistant" && !this.parseAssistantTemplates) {
+      return false;
+    }
     return !this.replayedToolResults.has(message);
   }
 
@@ -378,10 +391,13 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
     this.preflightValidate(values);
     const messagesOut: IChatMessages = [];
     const replacements = this.getReplacements(values);
-    const safeToParseTemplate = ["assistant", "system"];
+    const safeToParseTemplate = ["system"];
 
     if (this.parseUserTemplates) {
       safeToParseTemplate.push("user");
+    }
+    if (this.parseAssistantTemplates) {
+      safeToParseTemplate.push("assistant");
     }
 
     for (const message of this.messages) {
@@ -537,10 +553,13 @@ export class ChatPrompt<I extends Record<string, any>> extends BasePrompt<I> {
     this.preflightValidate(values);
     const messagesOut: IChatMessages = [];
     const replacements = this.getReplacements(values);
-    const safeToParseTemplate = ["assistant", "system"];
+    const safeToParseTemplate = ["system"];
 
     if (this.parseUserTemplates) {
       safeToParseTemplate.push("user");
+    }
+    if (this.parseAssistantTemplates) {
+      safeToParseTemplate.push("assistant");
     }
 
     for (const message of this.messages) {

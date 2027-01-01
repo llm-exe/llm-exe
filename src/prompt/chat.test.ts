@@ -1,6 +1,6 @@
 import { LlmExeError } from "@/errors";
 import { BasePrompt, ChatPrompt } from "@/prompt";
-import { ChatPromptOptions } from "@/types";
+import { ChatPromptOptions, IChatMessages } from "@/types";
 import { assert } from "@/utils/modules/assert";
 
 /**
@@ -1064,6 +1064,167 @@ describe("tool results replayed by addFromHistory", () => {
         "Raw: {{apiNote}}",
         "Written: ok",
       ]);
+    });
+  });
+});
+
+describe("allowUnsafeAssistantTemplate option (#389)", () => {
+  type Input = { ticket: { id: string }; history: IChatMessages };
+
+  const formats: [
+    string,
+    (prompt: ChatPrompt<Input>, input: Input) => Promise<IChatMessages>,
+  ][] = [
+    ["format", async (prompt, input) => prompt.format(input)],
+    ["formatAsync", (prompt, input) => prompt.formatAsync(input)],
+  ];
+
+  const reply = "I looked at {{ticket.id}}";
+  const input: Input = {
+    ticket: { id: "T-1" },
+    history: [{ role: "assistant", content: reply }],
+  };
+  const adders: [string, (prompt: ChatPrompt<Input>) => ChatPrompt<Input>][] = [
+    ["addAssistantMessage", (prompt) => prompt.addAssistantMessage(reply)],
+    ["addToPrompt", (prompt) => prompt.addToPrompt(reply, "assistant")],
+    [
+      "addFromHistory",
+      (prompt) => prompt.addFromHistory([{ role: "assistant", content: reply }]),
+    ],
+  ];
+
+  describe.each(formats)("%s", (_name, format) => {
+    describe.each(adders)("assistant message from %s", (_adder, add) => {
+      it.each<[string, ChatPromptOptions | undefined]>([
+        ["by default", undefined],
+        ["when true", { allowUnsafeAssistantTemplate: true }],
+      ])("is rendered %s", async (_case, options) => {
+        const prompt = add(new ChatPrompt<Input>(undefined, options));
+        expect(await format(prompt, input)).toEqual([
+          { role: "assistant", content: "I looked at T-1" },
+        ]);
+      });
+
+      it("is sent as written when false", async () => {
+        const prompt = add(
+          new ChatPrompt<Input>(undefined, {
+            allowUnsafeAssistantTemplate: false,
+          })
+        );
+        expect(await format(prompt, input)).toEqual([
+          { role: "assistant", content: reply },
+        ]);
+      });
+    });
+
+    it.each([
+      ["a block helper", "{{#if ticket}}yes{{/if}}"],
+      ["a tag that never closes", "Write {{#if user}} to start a block"],
+      ["an escaped tag", "Write \\{{ticket.id}} to print it"],
+      ["doubled backslashes", '{"note":"\\\\{{ticket.id}}"}'],
+    ])("sends %s as written when false", async (_case, content) => {
+      const prompt = new ChatPrompt<Input>(undefined, {
+        allowUnsafeAssistantTemplate: false,
+      }).addAssistantMessage(content);
+      expect(await format(prompt, input)).toEqual([
+        { role: "assistant", content },
+      ]);
+    });
+
+    it("only changes assistant messages when false", async () => {
+      const prompt = new ChatPrompt<Input>("System {{ticket.id}}", {
+        allowUnsafeAssistantTemplate: false,
+      })
+        .addUserMessage("User {{ticket.id}}")
+        .addAssistantMessage("Assistant {{ticket.id}}")
+        .addFunctionMessage("Tool {{ticket.id}}", "lookup", "call_1");
+      const result = await format(prompt, input);
+      expect(result.map((message) => message.content)).toEqual([
+        "System T-1",
+        "User T-1",
+        "Assistant {{ticket.id}}",
+        "Tool T-1",
+      ]);
+    });
+
+    it("is independent of allowUnsafeUserTemplate", async () => {
+      const prompt = new ChatPrompt<Input>(undefined, {
+        allowUnsafeUserTemplate: false,
+      })
+        .addUserMessage("User {{ticket.id}}")
+        .addAssistantMessage("Assistant {{ticket.id}}");
+      const result = await format(prompt, input);
+      expect(result.map((message) => message.content)).toEqual([
+        "User {{ticket.id}}",
+        "Assistant T-1",
+      ]);
+    });
+
+    it.each([true, false])(
+      "sends placeholder history and tool call arguments as written when %s",
+      async (allowUnsafeAssistantTemplate) => {
+        const prompt = new ChatPrompt<Input>(undefined, {
+          allowUnsafeAssistantTemplate,
+        })
+          .addChatHistoryPlaceholder("history")
+          .addFunctionCallMessage({
+            name: "lookup",
+            arguments: '{"q":"{{ticket.id}}"}',
+          });
+        expect(await format(prompt, input)).toEqual([
+          { role: "assistant", content: reply },
+          {
+            role: "function_call",
+            content: null,
+            function_call: {
+              name: "lookup",
+              arguments: '{"q":"{{ticket.id}}"}',
+            },
+          },
+        ]);
+      }
+    );
+
+    it("still runs prompt filters when false", async () => {
+      const prompt = new ChatPrompt<Input>(undefined, {
+        allowUnsafeAssistantTemplate: false,
+        preFilters: [(text) => `pre ${text}`],
+        postFilters: [(text) => `${text} post`],
+      }).addAssistantMessage(reply);
+      expect(await format(prompt, input)).toEqual([
+        { role: "assistant", content: `pre ${reply} post` },
+      ]);
+    });
+
+    it("sends null for an assistant message with no content when false", async () => {
+      const prompt = new ChatPrompt<Input>(undefined, {
+        allowUnsafeAssistantTemplate: false,
+      }).addAssistantMessage("");
+      expect(await format(prompt, input)).toEqual([
+        { role: "assistant", content: null },
+      ]);
+    });
+
+    it.each([
+      ["variables", "Use {{customer.name}}"],
+      ["helpers", "Use {{formatName ticket.id}}"],
+    ])("doesn't ask for %s a literal assistant message mentions", async (_case, content) => {
+      const prompt = new ChatPrompt<Input>("Ticket {{ticket.id}}", {
+        allowUnsafeAssistantTemplate: false,
+        validateInput: "strict",
+      }).addAssistantMessage(content);
+      const result = await format(prompt, input);
+      expect(result[1].content).toBe(content);
+    });
+
+    it("still asks for variables a rendered assistant message mentions", async () => {
+      const prompt = new ChatPrompt<Input>(undefined, {
+        validateInput: "strict",
+      }).addAssistantMessage("Use {{customer.name}}");
+      await expect(format(prompt, input)).rejects.toMatchObject({
+        code: "prompt.missing_template_variable",
+        context: { missingVariables: ["customer.name"] },
+      });
     });
   });
 });

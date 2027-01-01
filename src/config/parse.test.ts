@@ -134,6 +134,18 @@ describe("parseExecutorConfig", () => {
     ).rejects.toMatchObject({ code: "configuration.parse_failed" });
   });
 
+  it("rejects a format it doesn't support instead of guessing", async () => {
+    await expect(
+      parseExecutorConfig(JSON.stringify(expected), {
+        // @ts-expect-error not a supported format
+        format: "toml",
+      })
+    ).rejects.toMatchObject({
+      code: "configuration.unsupported_format",
+      message: 'Unsupported config format: "toml".',
+    });
+  });
+
   it("applies patch fields passed alongside format", async () => {
     const result = await parseExecutorConfig(JSON.stringify(expected), {
       format: "json",

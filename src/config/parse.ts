@@ -1,7 +1,11 @@
 import { load as parseYaml } from "js-yaml";
 import { normalizeConfig } from "./normalize";
 import type { ExecutorConfig, ExecutorConfigPatch, Format } from "./types";
-import { configParseFailedError, configInvalidError } from "./errors";
+import {
+  configParseFailedError,
+  configInvalidError,
+  configUnsupportedFormatError,
+} from "./errors";
 
 // CRLF-tolerant: `\n`-only silently misses Windows-authored files.
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
@@ -171,7 +175,7 @@ export async function parseExecutorConfig(
     case "auto":
       return parseAutoSource(source, patch);
     default:
-      // exhaustive — `format` is typed `Format`
-      return parseAutoSource(source, patch);
+      // Only callers without types get here.
+      throw configUnsupportedFormatError({ format });
   }
 }

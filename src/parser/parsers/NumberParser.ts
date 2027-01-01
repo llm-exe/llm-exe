@@ -15,8 +15,10 @@ export interface NumberParserOptions {
 // shorter prefix ("2.5GB" matches "2", "1,234k" matches "1", "4.0.1" matches
 // "4.0"). Group 3 captures the cut-off ".<digit>" or ",<3 digits>" so
 // findNumericTokens can reject that prefix.
+// The sign can be a Unicode minus ("\u22125") and can come before a currency
+// symbol ("-$5").
 const NUMERIC_TOKEN_PATTERN =
-  /(^|[^\w.])([+-]?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w])(?=(\.\d|,\d{3}(?!\d))?)/g;
+  /(^|[^\w.])((?:[+\-\u2212]\p{Sc}?)?(?:(?:(?<!\d,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w])(?=(\.\d|,\d{3}(?!\d))?)/gu;
 const EXACT_NUMERIC_PATTERN =
   /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -27,7 +29,9 @@ function findNumericTokens(text: string): string[] {
   if (matches.length === 1 && matches[0][3] !== undefined) {
     return [];
   }
-  return matches.map((match) => match[2]);
+  return matches.map((match) =>
+    match[2].replace("\u2212", "-").replace(/\p{Sc}/u, ""),
+  );
 }
 
 /**

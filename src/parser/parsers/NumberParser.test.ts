@@ -76,6 +76,28 @@ describe("llm-exe:parser/NumberParser", () => {
     expect(parser.parse("-3.14")).toEqual(-3.14);
     expect(parser.parse("-1")).toEqual(-1);
   });
+  it.each([
+    ["\u22125", -5],
+    ["The change was \u22123.2%", -3.2],
+    ["\u22121,234.5", -1234.5],
+    ["-$5.00", -5],
+    ["\u2212\u20ac5", -5],
+    ["Balance: -$1,234.50 today", -1234.5],
+    ["$-5.00", -5],
+    ["+$5", 5],
+  ])("keeps the sign of %j", (input, expected) => {
+    expect(new NumberParser().parse(input)).toBe(expected);
+  });
+
+  it.each(["10\u22125", "$5-$10"])(
+    "still treats %j as two numbers",
+    (input) => {
+      expect(() => new NumberParser().parse(input)).toThrow(
+        "Multiple numeric values found in input.",
+      );
+    },
+  );
+
   it("parses negative one from surrounding text", () => {
     const parser = new NumberParser();
     expect(parser.parse("the answer is -1")).toEqual(-1);

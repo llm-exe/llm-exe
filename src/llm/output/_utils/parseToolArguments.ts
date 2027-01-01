@@ -12,6 +12,7 @@ export function parseToolArguments(value: unknown): Record<string, unknown> {
   if (typeof value === "string") {
     try {
       const parsed: unknown = JSON.parse(helpJsonMarkup(value.trim()));
+      if (parsed === null) return {};
       if (isArgumentObject(parsed)) return parsed;
     } catch {
       // Do not expose tool arguments in a JSON parser's error message.

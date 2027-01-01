@@ -64,6 +64,12 @@ describe.each([OutputOpenAIChat, OutputXAIChat, OutputDeepSeekChat])(
       expect(result.options[0][0]).toMatchObject({ input: {} });
       expect(result.options[1][0]).toMatchObject({ input: { order: "A1" } });
     });
+
+    // Some models send this for a tool without parameters:
+    // https://github.com/vllm-project/vllm/issues/43851
+    it('reads "null" as no arguments', () => {
+      expect(normalize(response("null")).content[0]).toMatchObject({ input: {} });
+    });
   }
 );
 
@@ -73,7 +79,7 @@ it("keeps decoded objects and fenced JSON supported by compatible providers", ()
   expect(parseToolArguments("```json\n{\"items\":[1,2]}\n```")).toEqual(input);
 });
 
-it.each(["[]", "null", "false", "3", '"value"'])(
+it.each(["[]", "false", "3", '"value"'])(
   "rejects non-object arguments %s",
   (input) => {
     expect(() => parseToolArguments(input)).toThrow(LlmExeError);

@@ -596,3 +596,15 @@ describe("numbers with a unit or another dot attached (#1040)", () => {
     expect(err.context).not.toHaveProperty("resolution");
   });
 });
+
+describe("negative numbers whose sign is not a leading ASCII hyphen (#1095)", () => {
+  it("keeps the sign when it sits between the currency symbol and the digits", () => {
+    expect(new NumberParser().parse("$-5.00")).toBe(-5);
+  });
+
+  it("exact mode rejects a unicode minus instead of dropping it", () => {
+    expect(() => new NumberParser({ match: "exact" }).parse("\u22125")).toThrow(
+      LlmExeError
+    );
+  });
+});

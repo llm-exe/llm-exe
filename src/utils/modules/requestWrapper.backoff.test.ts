@@ -121,6 +121,22 @@ describe("apiRequestWrapper retry backoff", () => {
     expect(gaps(times)).toEqual([500]);
   });
 
+  // Not reachable from a well-behaved provider, but a NaN or Infinity reaching
+  // setTimeout would fire immediately, or stall for the full maxDelay.
+  it.each([NaN, Infinity, 0, -1000])(
+    "ignores an unusable retry-after of %s and uses the normal backoff",
+    async (retryAfterMs) => {
+      const { handler, times } = flakyHandler(1, () =>
+        providerError(retryAfterMs)
+      );
+      const llm = apiRequestWrapper(config, { maxDelay: 5000 }, handler);
+      const p = llm.call("hi");
+      await jest.advanceTimersByTimeAsync(5000);
+      await expect(p).resolves.toEqual({ ok: true });
+      expect(gaps(times)).toEqual([500]);
+    }
+  );
+
   it("does not wait for retry-after after the final attempt", async () => {
     const { handler } = flakyHandler(5, () => providerError(5000));
     const p = apiRequestWrapper(config, { numOfAttempts: 1 }, handler).call(

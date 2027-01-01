@@ -3,7 +3,34 @@ import { deprecateShorthand } from "@/llm/_utils.deprecationWarning";
 import { Config } from "@/types";
 import { getEnvironmentVariable } from "@/utils/modules/getEnvironmentVariable";
 import { OutputOpenAIChat } from "@/llm/output/openai";
+import { LlmExeError } from "@/errors";
 import { createOpenAiCompatibleConfiguration } from "./compatible";
+
+/**
+ * OpenAI takes function tools for these models only on the Responses API, which
+ * llm-exe doesn't use. On Chat Completions they answer 400 at every effort they
+ * accept, and with `tool_choice: "none"` too (verified against the live API
+ * 2027-01-01). OpenAI's own error points at `reasoning_effort`, which no value
+ * fixes, so fail first with one that names a model that works (#1109).
+ */
+function assertToolsSupported(model: string) {
+  if (!/^gpt-6(?:-astra|\.1-sol|\.2-sol|\.3-astra)(?:-|$)/.test(model)) return;
+
+  throw new LlmExeError(
+    `${model} does not support function tools on OpenAI's Chat Completions API, which llm-exe uses. Use "openai.gpt-6-luna" or "openai.gpt-6.1-terra" for tool calls.`,
+    {
+      code: "configuration.incompatible_options",
+      context: {
+        operation: "assertToolsSupported",
+        provider: "openai.chat",
+        received: `functions on ${model}`,
+        expected: "a model that supports function tools on Chat Completions",
+        resolution:
+          'Use "openai.gpt-6-luna" or "openai.gpt-6.1-terra" for this call, or remove functions.',
+      },
+    }
+  );
+}
 
 const openAiChatV1: Config = createOpenAiCompatibleConfiguration({
   key: "openai.chat.v1",
@@ -20,7 +47,7 @@ const openAiChatV1: Config = createOpenAiCompatibleConfiguration({
   // The original gpt-5 / gpt-5-mini / gpt-5-nano reject "none" itself (their
   // floor is "minimal"); those shorthands are deprecated and shut down
   // 2026-12-11, so the caller owns that combination. The GPT-6 astra and sol
-  // models are documented to reject "none" too. It is still forwarded, so the
+  // models reject "none" too. It is still forwarded, so the
   // caller gets OpenAI's 400 instead of silently running with reasoning on.
   reasoningEfforts: ["none", "minimal", "low", "medium", "high"],
   // gpt-5 / o-series 400 on the legacy `max_tokens`
@@ -37,14 +64,14 @@ const openAiChatV1: Config = createOpenAiCompatibleConfiguration({
   // supported"), and its default effort is not "none". It is the migration
   // target for the gpt-4o / gpt-4.1 shorthands, so default to "none" when tools
   // are sent and the caller left `effort` unset (#964).
-  // gpt-6.1-terra is documented as needing the Responses API for tool calls and
-  // as accepting "none", so it gets the same default. Not verified against the
-  // live API (#1103). gpt-6.2-sol has the same tool limit but rejects "none",
-  // so there is no effort to default to.
+  // gpt-6.1-terra behaves the same way (#1103, verified against the live API
+  // 2027-01-01). The astra and sol models reject "none", so for them
+  // assertToolsSupported throws instead.
   toolCallDefaultEffort: (model) =>
     model.startsWith("gpt-6-luna") || model.startsWith("gpt-6.1-terra")
       ? "none"
       : undefined,
+  assertToolsSupported,
 });
 
 const openAiChatMockV1: Config = {

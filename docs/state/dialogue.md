@@ -34,7 +34,7 @@ dialogue
 | `setAssistantMessage(content)` | Add an assistant message. Accepts a string or `OutputResultsText`. |
 | `setSystemMessage(content)` | Add a system message. |
 | `setToolMessage(content, name, id?)` | Add a tool/function result message. |
-| `setToolCallMessage({ name, arguments, id? })` | Add a tool call (function invocation) message. |
+| `setToolCallMessage({ name, arguments, id?, thoughtSignature? })` | Add a tool call (function invocation) message. `thoughtSignature` only matters for [Gemini](/executor/openai-functions#replying-with-tool-results). |
 | `setFunctionCallMessage(input)` | Add a function call message (legacy format also supported). |
 | `setMessageTurn(user, assistant, system?)` | Add a complete turn (user + assistant + optional system). |
 | `setHistory(messages)` | Load an array of messages into the dialogue. |

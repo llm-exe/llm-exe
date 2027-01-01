@@ -1,5 +1,6 @@
 import {
   OutputResult,
+  OutputResultContent,
   OutputResultsFunction,
   OutputResultsText,
   IChatMessage,
@@ -47,14 +48,27 @@ export function isToolCall(result: any): result is OutputResultsFunction {
 }
 
 /**
- * Is it a tool/function Call
+ * Does the response contain at least one tool/function call?
+ *
+ * Narrows an executor result to `OutputResultContent[]`. The array may also hold
+ * text items, so check each item with `isFunctionCall`.
+ *
+ * Input already typed as `OutputResultContent[]` has nothing to narrow, so that
+ * overload returns `boolean`. A predicate would make the `else` branch `never`,
+ * even though a text-only array lands there.
  */
-export function hasFunctionCall(results: any): boolean {
-  return !!(results && Array.isArray(results) && results.some(isToolCall));
+export function hasFunctionCall(
+  results: readonly OutputResultContent[] | null | undefined
+): boolean;
+export function hasFunctionCall(
+  results: unknown
+): results is OutputResultContent[];
+export function hasFunctionCall(results: unknown): boolean {
+  return Array.isArray(results) && results.some(isToolCall);
 }
-export function hasToolCall(results: any): boolean {
-  return hasFunctionCall(results);
-}
+
+/** Alias of `hasFunctionCall`. */
+export const hasToolCall: typeof hasFunctionCall = hasFunctionCall;
 
 // Chat message type guards
 export function isUserMessage(

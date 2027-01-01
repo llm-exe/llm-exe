@@ -186,11 +186,12 @@ describe("OutputOpenAIChat", () => {
     expect(output.name).toBe("openai.unknown");
   });
 
-  it("handles empty choices array", () => {
-    const response = { ...baseResponse, choices: [] };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("handles missing usage data", () => {
@@ -203,12 +204,12 @@ describe("OutputOpenAIChat", () => {
     });
   });
 
-  it("handles undefined choices", () => {
-    const response = { ...baseResponse, choices: undefined };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("handles tool call with non-JSON arguments", () => {

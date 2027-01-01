@@ -11,11 +11,12 @@ import {
   BaseLlmCall,
   OutputResult,
 } from "@/types";
-import { BaseParser, JsonParser, StringParser } from "@/parser";
+import { BaseParser, CustomParser, JsonParser, StringParser } from "@/parser";
 import { BasePrompt } from "@/prompt";
 import { BaseState } from "@/state";
 import { BaseExecutor } from "./_base";
 import { isPromise } from "@/utils/modules/isPromise";
+import { isFunctionCall } from "@/utils/guards";
 import { LlmExeError } from "@/errors";
 import { attachResponseContext } from "./_responseContext";
 
@@ -154,6 +155,9 @@ export class LlmExecutor<
         return parse(outToStr, parserArg);
       } else {
         const outToStr = out.getResultText();
+        if (outToStr === "") {
+          this.assertNoUnhandledToolCall(out);
+        }
         return parse(outToStr, parserArg);
       }
     } catch (error) {
@@ -161,6 +165,38 @@ export class LlmExecutor<
       // usage and stop reason the standalone parser never sees.
       throw attachResponseContext(error, out);
     }
+  }
+
+  /**
+   * Text parsers only see the response text, so a tool call without text would
+   * reach them as "" and the call would be lost (issue #1077).
+   *
+   * Custom parsers are exempt: they receive the ExecutionContext and can read
+   * the tool call from `execution.handlerOutput`.
+   */
+  private assertNoUnhandledToolCall(out: BaseLlmCall): void {
+    if (this.parser instanceof CustomParser) return;
+
+    const toolCalls = out.getResult().content.filter(isFunctionCall);
+    if (toolCalls.length === 0) return;
+
+    const names = toolCalls.map((call) => call.name).join(", ");
+    throw new LlmExeError(
+      `[llm-exe] Executor "${this.name}" received a tool call (${names}), ` +
+        `which the "${this.parser.name}" parser cannot represent. ` +
+        `Use createLlmFunctionExecutor to handle tool calls.`,
+      {
+        code: "parser.parse_failed",
+        context: {
+          operation: "LlmExecutor.getHandlerOutput",
+          parser: this.parser.name,
+          reason: "unhandled_tool_call",
+          functionName: names,
+          resolution:
+            "Use createLlmFunctionExecutor instead of createLlmExecutor when passing functions.",
+        },
+      }
+    );
   }
 
   metadata() {

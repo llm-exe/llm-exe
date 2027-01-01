@@ -398,6 +398,7 @@ export class JsonParser<
             context: {
               operation: "JsonParser.parse",
               parser: "json",
+              reason: "schema_validation_failed",
               schemaErrors: valid.map((error) => error.stack),
             },
           });

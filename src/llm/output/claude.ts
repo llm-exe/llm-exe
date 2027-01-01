@@ -6,10 +6,11 @@ import {
   OutputResultsFunction,
   OutputResultsText,
 } from "@/types";
+import { assertResponseShape } from "@/llm/output/_utils/assertResponseShape";
 import { getBedrockTokenCounts } from "@/llm/output/_utils/getBedrockTokenCounts";
 
 function formatResult(response: Claude3Response): OutputResultContent[] {
-  const content = response?.content || [];
+  const content = response.content;
   const out = [];
   for (let i = 0; i < content.length; i++) {
     const result = content[i];
@@ -36,6 +37,13 @@ export function OutputAnthropicClaude3Chat(
   _config?: Config<any>,
   headers?: Record<string, string>
 ) {
+  // An empty content array is a legitimate completion.
+  assertResponseShape(Array.isArray(result?.content), result, {
+    operation: "OutputAnthropicClaude3Chat",
+    provider: _config?.provider ?? "anthropic.chat",
+    expected: "a content array",
+  });
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "anthropic.unknown";

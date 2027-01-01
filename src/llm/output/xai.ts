@@ -1,3 +1,4 @@
+import { assertResponseShape } from "./_utils/assertResponseShape";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   XAiResponse,
@@ -35,12 +36,22 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
 }
 
 export function OutputXAIChat(result: XAiResponse, _config?: Config<any>) {
+  assertResponseShape(
+    Array.isArray(result?.choices) && result.choices.length > 0,
+    result,
+    {
+      operation: "OutputXAIChat",
+      provider: _config?.provider ?? "xai.chat",
+      expected: "a non-empty choices array",
+    }
+  );
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "xai.unknown";
   const created = result.created;
 
-  const [_content, ..._options] = result?.choices || [];
+  const [_content, ..._options] = result.choices;
 
   const stopReason = _content?.finish_reason;
   const content = formatResult(_content);

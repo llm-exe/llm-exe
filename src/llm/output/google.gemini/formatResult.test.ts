@@ -56,6 +56,19 @@ describe("formatResult", () => {
     ]);
   });
 
+  it("keeps the signature gemini needs back, on the call that has one", () => {
+    const output = formatResult({
+      content: {
+        parts: [
+          { functionCall: { name: "a", args: {} }, thoughtSignature: "sig-1" },
+          { functionCall: { name: "b", args: {} } },
+        ],
+      },
+    } as any);
+    expect(output[0]).toMatchObject({ name: "a", thoughtSignature: "sig-1" });
+    expect(output[1]).not.toHaveProperty("thoughtSignature");
+  });
+
   it("returns text if parts length = 1 but no functionCall", () => {
     const result = {
       content: {
@@ -193,16 +206,14 @@ describe("formatResult", () => {
       expect(formatResult(null as any)).toEqual([]);
     });
 
-    // Bug (#994): formatResult reads `part.text` without optional chaining
-    it.failing("skips a null part instead of throwing", () => {
+    it("skips a null part instead of throwing", () => {
       const result = {
         content: { parts: [null, { text: "after" }] },
       } as any;
       expect(formatResult(result)).toEqual([{ type: "text", text: "after" }]);
     });
 
-    // Bug (#994): destructuring default only applies to undefined, so `parts: null` crashes on `.length`
-    it.failing("treats parts: null as empty instead of throwing", () => {
+    it("treats parts: null as empty instead of throwing", () => {
       const result = { content: { parts: null } } as any;
       expect(formatResult(result)).toEqual([]);
     });

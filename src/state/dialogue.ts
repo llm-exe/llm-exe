@@ -1,4 +1,5 @@
 import {
+  IChatFunctionCallMessage,
   IChatMessageContentDetailed,
   IChatMessages,
   IChatUserMessage,
@@ -90,16 +91,14 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
   /**
    * Set
    */
-  setToolCallMessage(input: { name: string; arguments: string; id?: string }) {
+  setToolCallMessage(input: IChatFunctionCallMessage["function_call"]) {
     return this.setFunctionCallMessage(input);
   }
 
   setFunctionCallMessage(
     input:
-      | { name: string; arguments: string; id?: string }
-      | {
-          function_call: { name: string; arguments: string; id?: string };
-        }
+      | IChatFunctionCallMessage["function_call"]
+      | { function_call: IChatFunctionCallMessage["function_call"] }
   ) {
     if (!input || typeof input !== "object") {
       throw new LlmExeError(`Invalid arguments`, {
@@ -132,6 +131,9 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
           id: input?.function_call.id,
           name: input?.function_call.name,
           arguments: maybeStringifyJSON(input?.function_call.arguments),
+          ...(input.function_call.thoughtSignature && {
+            thoughtSignature: input.function_call.thoughtSignature,
+          }),
         },
         content: null,
       });
@@ -144,6 +146,9 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
         id: input?.id,
         name: input?.name,
         arguments: maybeStringifyJSON(input?.arguments),
+        ...(input.thoughtSignature && {
+          thoughtSignature: input.thoughtSignature,
+        }),
       },
       content: null,
     });
@@ -188,7 +193,7 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
     return this.setToolMessage(content, name, id);
   }
 
-  addToolCallMessage(input: { name: string; arguments: string; id?: string }) {
+  addToolCallMessage(input: IChatFunctionCallMessage["function_call"]) {
     return this.setToolCallMessage(input);
   }
 
@@ -202,10 +207,8 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
 
   addFunctionCallMessage(
     input:
-      | { name: string; arguments: string; id?: string }
-      | {
-          function_call: { name: string; arguments: string; id?: string };
-        }
+      | IChatFunctionCallMessage["function_call"]
+      | { function_call: IChatFunctionCallMessage["function_call"] }
   ) {
     return this.setFunctionCallMessage(input);
   }
@@ -294,6 +297,7 @@ export class Dialogue extends BaseStateItem<IChatMessages> {
           name: item.name,
           arguments: maybeStringifyJSON(item.input),
           id: item.functionId,
+          thoughtSignature: item.thoughtSignature,
         });
       }
     }

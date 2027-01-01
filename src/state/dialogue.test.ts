@@ -499,6 +499,7 @@ describe("llm-exe:state/Dialogue", () => {
         id: "call_1",
         name: "getWeather",
         arguments: "{}",
+        thoughtSignature: "sig-1",
       });
       original.setFunctionMessage("sunny", "getWeather", "call_1");
 
@@ -793,6 +794,25 @@ describe("llm-exe:state/Dialogue", () => {
       expect(history[0].function_call?.name).toEqual("calculate");
       expect(history[0].function_call?.arguments).toEqual('{"x":1,"y":2}');
       expect(history[0].function_call?.id).toEqual("call-123");
+    });
+
+    it("keeps a gemini call's signature, and adds no field when there is none", () => {
+      const dialogue = new Dialogue("main").addFromOutput(
+        mockOutputResultObject([
+          {
+            type: "function_use",
+            name: "a",
+            input: {},
+            functionId: "call-1",
+            thoughtSignature: "sig-1",
+          },
+          { type: "function_use", name: "b", input: {}, functionId: "call-2" },
+        ])
+      );
+
+      const [signed, unsigned] = dialogue.getHistory() as any[];
+      expect(signed.function_call.thoughtSignature).toEqual("sig-1");
+      expect(unsigned.function_call).not.toHaveProperty("thoughtSignature");
     });
 
     it("adds multiple function calls", () => {

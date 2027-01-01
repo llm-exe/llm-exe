@@ -56,6 +56,7 @@ describe("parseArgs", () => {
 
   it("throws on an unknown option", () => {
     expect(() => parseArgs(["f.yml", "--nope"])).toThrow(/Unknown option/);
+    expect(() => parseArgs(["f.yml", "--toString"])).toThrow(/Unknown option/);
   });
 
   it("throws when a value flag has no value", () => {

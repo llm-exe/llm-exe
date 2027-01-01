@@ -92,7 +92,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     const name = eq === -1 ? raw : raw.slice(0, eq);
     const inlineValue = eq === -1 ? undefined : raw.slice(eq + 1);
 
-    if (name in BOOLEAN_FLAGS) {
+    if (Object.prototype.hasOwnProperty.call(BOOLEAN_FLAGS, name)) {
       if (inlineValue !== undefined) {
         throw new Error(`Option --${name} does not take a value`);
       }

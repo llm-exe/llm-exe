@@ -3,7 +3,7 @@ export function pick<T extends Record<string, any>, K extends keyof T>(
   keys: K[]
 ): Pick<T, K> {
   return keys.reduce((obj, key) => {
-    if (object && object.hasOwnProperty(key)) {
+    if (object && Object.prototype.hasOwnProperty.call(object, key)) {
       obj[key] = object[key];
     }
     return obj;

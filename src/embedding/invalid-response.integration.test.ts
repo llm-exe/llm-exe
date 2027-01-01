@@ -91,10 +91,15 @@ describe("embeddings: HTTP 200 with a body that is not an embedding", () => {
     );
   });
 
-  it("openai rejects an empty data array", async () => {
-    respondWith(JSON.stringify({ data: [] }), "application/json");
+  it.each<[Provider, string, object]>([
+    ["openai", "an empty data array", { data: [] }],
+    ["cohere", "an empty v3 list", { embeddings: [] }],
+    ["cohere", "an empty v4 list", { embeddings: { float: [] } }],
+    ["cohere", "a list that holds null", { embeddings: [null] }],
+  ])("%s rejects %s", async (provider, _name, body) => {
+    respondWith(JSON.stringify(body), "application/json");
 
-    const error = await callAndCatch("openai");
+    const error = await callAndCatch(provider);
 
     expect(isLlmExeError(error, "embedding.invalid_response_shape")).toBe(true);
   });

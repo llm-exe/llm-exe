@@ -88,6 +88,17 @@ export function CohereBedrockEmbedding(
   const created = new Date().getTime();
   const embedding = resolveEmbeddings(__result.embeddings, model);
 
+  assertResponseShape(
+    embedding.length > 0 && embedding.every((item) => item),
+    result,
+    {
+      operation: "CohereBedrockEmbedding",
+      provider: "amazon:cohere.embedding",
+      expected: "at least one embedding",
+      code: "embedding.invalid_response_shape",
+    }
+  );
+
   const input_tokens = headerUsage?.input_tokens ?? 0;
   const output_tokens = headerUsage?.output_tokens ?? 0;
   const usage = {

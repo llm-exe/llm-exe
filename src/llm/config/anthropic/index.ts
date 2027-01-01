@@ -157,16 +157,20 @@ export const anthropic = {
   ),
 
   // Claude 4.5 models
-  "anthropic.claude-opus-4-5": withDefaultModel(
-    anthropicChatV1,
-    "claude-opus-4-5"
-  ),
   "anthropic.claude-haiku-4-5": withDefaultModel(
     anthropicChatV1,
     "claude-haiku-4-5"
   ),
 
   // Deprecated
+  // Anthropic retires claude-opus-4-5 (claude-opus-4-5-20251101, and the
+  // undated claude-opus-4-5 alias) on January 22, 2027. Remove this shorthand
+  // after that date.
+  ...deprecateShorthand("anthropic.claude-opus-4-5", {
+    config: withDefaultModel(anthropicChatV1, "claude-opus-4-5"),
+    message:
+      'Shorthand "anthropic.claude-opus-4-5" is deprecated: Anthropic retires claude-opus-4-5 on January 22, 2027, after which requests will fail. Migrate to "anthropic.claude-opus-5-5".',
+  }),
   // Anthropic retires claude-sonnet-4-5 (claude-sonnet-4-5-20250929) on
   // Nov 30, 2026. Remove this shorthand after that date.
   ...deprecateShorthand("anthropic.claude-sonnet-4-5", {
@@ -181,13 +185,13 @@ export const anthropic = {
   }),
   // NOTE: "anthropic.claude-opus-4-1" (claude-opus-4-1-20250805) was removed —
   // Anthropic retires that model on Aug 5, 2026. Migrate to
-  // anthropic.claude-opus-4-5/-6/-7/-8.
+  // anthropic.claude-opus-4-6/-7/-8.
   // NOTE: "anthropic.claude-sonnet-4" (claude-sonnet-4-0) and
   // "anthropic.claude-opus-4" (claude-opus-4-0) were removed — Anthropic has
   // retired both models. Both the base aliases and the dated snapshots
   // (claude-opus-4-20250514 / claude-sonnet-4-20250514) now return HTTP 404,
   // so these shorthands could only ever error. Migrate to
-  // anthropic.claude-opus-4-5/-6/-7/-8 or anthropic.claude-sonnet-4-6/-5/-5-5.
+  // anthropic.claude-opus-4-6/-7/-8 or anthropic.claude-sonnet-4-6/-5/-5-5.
   ...deprecateShorthand("anthropic.claude-3-7-sonnet", {
     config: withDefaultModel(anthropicChatV1, "claude-3-7-sonnet-20250219"),
     message:

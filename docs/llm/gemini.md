@@ -83,7 +83,7 @@ In addition to the generic options, the following options are Gemini-specific an
 | ------------ | ------ | ---------------- | -------------------------------------------------------------------- |
 | model        | string | —                | The model to use. Must be specified when using `google.chat.v1`. See Google Gemini Docs |
 | geminiApiKey | string | undefined        | API key for Google. See [authentication](/llm/gemini#authentication) |
-| effort       | string | undefined        | Maps to `generationConfig.thinkingConfig.thinkingBudget`. Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`, sent as budgets of 1024, 1024, 8192, and 24576 tokens. Sent for every Gemini 2.5 or later model, including all the 3.x shorthands; dropped on earlier models or for a value outside that list. |
+| effort       | string | undefined        | Valid values: `"minimal"`, `"low"`, `"medium"`, `"high"`. On Gemini 2.5 and 3.x models it maps to `generationConfig.thinkingConfig.thinkingBudget`, as budgets of 1024, 1024, 8192, and 24576 tokens. On `gemini-4-*` and `gemini-helium` it maps to `generationConfig.thinkingConfig.thinkingLevel`; the `gemini-4-*` models have no `"minimal"` level, so they get `"low"`. Dropped on earlier models or for a value outside that list. |
 
 > [!NOTE]
 > Besides `model`, `geminiApiKey`, and `effort`, the Gemini provider maps the [generic options](/llm/generic) `temperature`, `topP`, `maxTokens` (sent as `maxOutputTokens`), and `stopSequences`, all under `generationConfig`.

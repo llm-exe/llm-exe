@@ -201,6 +201,39 @@ describe("google configuration", () => {
       });
     });
 
+    it.each([
+      ["gemini-4-carbon", "minimal", "low"],
+      ["gemini-4-carbon", "low", "low"],
+      ["gemini-4-carbon", "medium", "medium"],
+      ["gemini-4-carbon", "high", "high"],
+      ["gemini-4-neon", "high", "high"],
+      ["gemini-helium", "minimal", "minimal"],
+      ["gemini-helium", "high", "high"],
+    ])("sends %s a thinking level for effort %s", (model, effort, level) => {
+      const body = mapBody(googleChatV1.mapBody, {
+        model,
+        prompt: "hi",
+        effort,
+        maxTokens: 128,
+      });
+      expect(body.generationConfig).toEqual({
+        maxOutputTokens: 128,
+        thinkingConfig: { thinkingLevel: level },
+      });
+    });
+
+    it.each(["max", 123, undefined])(
+      "sends gemini-4-carbon no thinkingConfig for effort %s",
+      (effort) => {
+        const body = mapBody(googleChatV1.mapBody, {
+          model: "gemini-4-carbon",
+          prompt: "hi",
+          effort,
+        });
+        expect(body).not.toHaveProperty("generationConfig");
+      }
+    );
+
     it("omits thinkingConfig entirely when effort is not supported", () => {
       const body = mapBody(googleChatV1.mapBody, {
         model: "gemini-2.0-flash",

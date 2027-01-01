@@ -21,6 +21,14 @@ function supportsThinkingBudget(model: unknown) {
   return major > 2 || (major === 2 && minor >= 5);
 }
 
+/**
+ * Gemini 4 and Helium document named thinking levels instead of a token budget,
+ * and their names have no minor version for supportsThinkingBudget to read.
+ */
+function usesThinkingLevel(model: unknown) {
+  return typeof model === "string" && /^gemini-(?:4|helium)(?:-|$)/.test(model);
+}
+
 const googleGeminiChatV1: Config = {
   key: "google.chat.v1",
   provider: "google.chat",
@@ -57,12 +65,22 @@ const googleGeminiChatV1: Config = {
     },
     effort: {
       key: "generationConfig.thinkingConfig.thinkingBudget",
-      transform: (v, _s) => {
+      transform: (v, _s, output) => {
         if (
-          supportsThinkingBudget(_s.model) &&
-          typeof v === "string" &&
-          ["minimal", "low", "medium", "high"].includes(v)
+          typeof v !== "string" ||
+          !["minimal", "low", "medium", "high"].includes(v)
         ) {
+          return undefined;
+        }
+        if (usesThinkingLevel(_s.model)) {
+          // Of these models, only Helium has a "minimal" level.
+          output["generationConfig.thinkingConfig.thinkingLevel"] =
+            v === "minimal" && !_s.model.startsWith("gemini-helium")
+              ? "low"
+              : v;
+          return undefined;
+        }
+        if (supportsThinkingBudget(_s.model)) {
           if (v === "low" || v === "minimal") {
             return 1024;
           } else if (v === "medium") {

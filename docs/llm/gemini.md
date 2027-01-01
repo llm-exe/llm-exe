@@ -71,8 +71,8 @@ To authenticate, you need to provide a Google Gemini API Key. You can provide th
 Generally you pass the LLM instance off to an LLM Executor and call that. However, it is possible to interact with the LLM object directly, if you wanted.
 
 ```ts
-// call the LLM directly with a prompt
-await llm.call(prompt);
+// call the LLM directly with formatted messages, not the prompt object
+await llm.call(prompt.format({ input: "Hello" }));
 ```
 
 ## Gemini-Specific Options

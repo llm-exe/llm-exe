@@ -186,11 +186,12 @@ describe("OutputOpenAIChat", () => {
     expect(output.name).toBe("openai.unknown");
   });
 
-  it("handles empty choices array", () => {
-    const response = { ...baseResponse, choices: [] };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("handles missing usage data", () => {
@@ -203,12 +204,12 @@ describe("OutputOpenAIChat", () => {
     });
   });
 
-  it("handles undefined choices", () => {
-    const response = { ...baseResponse, choices: undefined };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("handles tool call with non-JSON arguments", () => {
@@ -282,6 +283,55 @@ describe("OutputOpenAIChat", () => {
         finish_reason: "stop",
       });
       expect(output.content).toEqual([]);
+    });
+
+    it("skips a null tool_calls entry and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            null,
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: '{"a":1}' },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        {
+          type: "function_use",
+          functionId: "call_1",
+          name: "fn",
+          input: { a: 1 },
+        },
+      ]);
+    });
+
+    it("skips a tool call that has no function and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            { id: "call_0", type: "function" },
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: "{}" },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        { type: "function_use", functionId: "call_1", name: "fn", input: {} },
+      ]);
     });
 
     it("handles an empty tool_calls array", () => {
@@ -430,6 +480,72 @@ describe("OutputOpenAIChat", () => {
         [{ type: "text", text: "B" }],
         [{ type: "text", text: "C" }],
       ]);
+    });
+  });
+
+  describe("null entries inside choices and tool_calls (#1017; Gemini equivalent: #994)", () => {
+    const base = { id: "c1", model: "gpt-x", created: 1, usage: {} };
+
+    it("treats tool_calls: null as no tool calls", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          { finish_reason: "stop", message: { content: "hi", tool_calls: null } },
+        ],
+      } as any);
+      expect(out.content).toEqual([{ type: "text", text: "hi" }]);
+    });
+
+    it("returns empty content when the first choice is null", () => {
+      const out = OutputOpenAIChat({ ...base, choices: [null] } as any);
+      expect(out.content).toEqual([]);
+      expect(out.stopReason).toBeUndefined();
+    });
+
+    it("keeps a null alternate choice as an empty option", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          { finish_reason: "stop", message: { content: "A" } },
+          null,
+        ],
+      } as any);
+      expect(out.options).toEqual([[]]);
+    });
+
+    it("skips a null entry in tool_calls and keeps valid calls", () => {
+      const out = OutputOpenAIChat({
+        ...base,
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              content: null,
+              tool_calls: [
+                null,
+                { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+              ],
+            },
+          },
+        ],
+      } as any);
+      expect(out.content).toEqual([
+        { functionId: "t1", type: "function_use", name: "fn", input: {} },
+      ]);
+    });
+
+    it("does not throw on a tool call missing its function payload", () => {
+      expect(() =>
+        OutputOpenAIChat({
+          ...base,
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: { content: null, tool_calls: [{ id: "t1", type: "function" }] },
+            },
+          ],
+        } as any),
+      ).not.toThrow();
     });
   });
 });

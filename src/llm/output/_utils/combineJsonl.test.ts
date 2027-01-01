@@ -81,7 +81,7 @@ describe("combineJsonl", () => {
     `;
     try {
       combineJsonl(jsonl);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("llm.invalid_jsonl_response");
@@ -97,7 +97,7 @@ describe("combineJsonl", () => {
   it("throws LlmExeError with llm.invalid_jsonl_response on empty input", () => {
     try {
       combineJsonl("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("llm.invalid_jsonl_response");
@@ -114,7 +114,7 @@ describe("combineJsonl", () => {
     `;
     try {
       combineJsonl(jsonl);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("llm.invalid_jsonl_response");

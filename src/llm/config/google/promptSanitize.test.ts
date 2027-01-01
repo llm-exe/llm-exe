@@ -40,7 +40,7 @@ describe("googleGeminiPromptSanitize", () => {
   it("throws LlmExeError with prompt.invalid_messages on empty messages array", () => {
     try {
       googleGeminiPromptSanitize([], {}, {});
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("prompt.invalid_messages");
@@ -58,7 +58,7 @@ describe("googleGeminiPromptSanitize", () => {
         {},
         {}
       );
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("prompt.invalid_messages");
@@ -83,6 +83,9 @@ describe("googleGeminiPromptSanitize", () => {
   });
 
   it("should return the single user message and system message moved to system message input", () => {
+    (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
+      (msg) => ({ role: msg.role, parts: [{ text: msg.content }] })
+    );
     const out = {};
     googleGeminiPromptSanitize(
       [{ role: "system", content: "Hello World", }, { role: "user", content: "User message" }],
@@ -98,7 +101,7 @@ describe("googleGeminiPromptSanitize", () => {
 
   it("should map the array of messages using googleGeminiPromptMessageCallback if _messages is a non-empty array", () => {
     (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
-      (msg) => ({ ...msg, processed: true })
+      (msg) => ({ role: msg.text, parts: [] })
     );
     const mockArray = [{ text: "msg1" }, { text: "msg2" }] as any;
     const result = googleGeminiPromptSanitize(mockArray, {}, {});
@@ -111,8 +114,8 @@ describe("googleGeminiPromptSanitize", () => {
       mockArray[1], 1, mockArray
     );
     expect(result).toEqual([
-      { text: "msg1", processed: true },
-      { text: "msg2", processed: true },
+      { role: "msg1", parts: [] },
+      { role: "msg2", parts: [] },
     ]);
   });
 

@@ -100,7 +100,7 @@ describe("assertUniformEmbeddingInput", () => {
   it("throws embedding.unsupported_input on a mixed batch", () => {
     try {
       assertUniformEmbeddingInput(["a", imageItem, "c"], ctx);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("embedding.unsupported_input");
@@ -142,7 +142,7 @@ describe("assertTextOnlyEmbeddingInput", () => {
   it("throws embedding.unsupported_input for multimodal input", () => {
     try {
       assertTextOnlyEmbeddingInput([imageItem], textOnlyCtx);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("embedding.unsupported_input");

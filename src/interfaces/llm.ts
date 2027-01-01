@@ -1,4 +1,9 @@
-import { IChatMessageRole } from "./chat";
+import { IChatMessageRole, IChatMessages } from "./chat";
+import type {
+  ExecutionContext,
+  GenericFunctionCall,
+  LlmExecutorWithFunctionsOptions,
+} from "./functions";
 import { PromptType } from "./prompt";
 
 interface OutputOpenAIChatChoiceBase {
@@ -228,6 +233,7 @@ interface OutputGoogleGeminiChatChoiceBase {
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
   finishReason:
@@ -274,6 +280,7 @@ export interface OutputGoogleGeminiChatChoiceFunction
         name: string;
         args: Record<string, any>;
       };
+      thoughtSignature?: string;
     }[];
   };
 }
@@ -351,6 +358,8 @@ export interface OutputResultsFunction extends OutputResultsBase {
 
   // new
   functionId: string;
+  /** Gemini only: must go back with this call on the next request. */
+  thoughtSignature?: string;
 }
 
 export type OutputResultContent = OutputResultsText | OutputResultsFunction;
@@ -735,6 +744,9 @@ export type AllUseLlmOptions = AllLlm & {
   };
 
   // Anthropic - Claude Fable 5 models
+  "anthropic.claude-fable-5-2": {
+    input: Omit<AnthropicRequest, "model">;
+  };
   "anthropic.claude-fable-5-1": {
     input: Omit<AnthropicRequest, "model">;
   };
@@ -948,11 +960,17 @@ export type LlmProviderKey = keyof AllLlm;
 export type EmbeddingProviderKey = keyof AllEmbedding;
 export type UseLlmKey = keyof AllUseLlmOptions;
 
-export interface BaseLlCall {
+export interface BaseLlmCall {
   getResultContent: () => OutputResultContent[];
   getResultText: () => string;
   getResult: () => OutputResult;
 }
+
+/**
+ * @deprecated Misspelled alias of {@link BaseLlmCall}. Use `BaseLlmCall`
+ * instead; this alias will be removed in the next major version.
+ */
+export type BaseLlCall = BaseLlmCall;
 
 export interface BaseEmbeddingCall {
   /**
@@ -970,8 +988,18 @@ export interface BaseRequest<_T extends Record<string, any>> {
   getMetadata: () => Record<string, any>;
 }
 
-export interface BaseLlm<_T extends BaseLlCall = BaseLlCall>
-  extends BaseRequest<_T> {}
+export interface BaseLlm<_T extends BaseLlmCall = BaseLlmCall>
+  extends BaseRequest<_T> {
+  /**
+   * Sends already-formatted messages to the provider. Pass a string or the
+   * output of `prompt.format(...)`, not the prompt object itself.
+   */
+  call: (
+    messages: string | IChatMessages,
+    options?: LlmExecutorWithFunctionsOptions<GenericFunctionCall>,
+    context?: ExecutionContext
+  ) => Promise<_T>;
+}
 export interface BaseEmbedding<_T extends BaseEmbeddingCall = BaseEmbeddingCall>
   extends BaseRequest<_T> {}
 

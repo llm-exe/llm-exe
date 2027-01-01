@@ -27,7 +27,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: ["no"] });
     try {
       parser.parse("nope");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -101,7 +101,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: ["yes", "no"] });
     try {
       parser.parse("The answer is maybe");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -120,7 +120,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: ["yes", "no"] });
     try {
       parser.parse("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -142,7 +142,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser();
     try {
       parser.parse("anything");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -159,7 +159,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: [] });
     try {
       parser.parse("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -184,7 +184,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: ["yes", "no"] });
     try {
       parser.parse("yes and no");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -213,7 +213,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
     const parser = new StringExtractParser({ enum: [""] });
     try {
       parser.parse("   ");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -271,7 +271,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
       });
       try {
         parser.parse("maybe");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect((e as LlmExeError).context).toMatchObject({
           reason: "no_enum_match",
@@ -305,7 +305,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
       });
       try {
         parser.parse("yes please");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect((e as LlmExeError).context).toMatchObject({
           reason: "no_enum_match",
@@ -338,7 +338,7 @@ describe("llm-exe:parser/StringExtractParser", () => {
       const parser = new StringExtractParser({ enum: ["no", "yes"] });
       try {
         parser.parse("yes and no");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toEqual("parser.parse_failed");

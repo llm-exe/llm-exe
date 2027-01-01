@@ -78,4 +78,12 @@ describe("camelCase", () => {
       expect(result).toBe("testCode");
     });
   
+    it("should keep letters and numbers from non-Latin scripts", () => {
+      expect(camelCase("Größe")).toBe("größe");
+      expect(camelCase("número de páginas")).toBe("númeroDePáginas");
+      expect(camelCase("名前")).toBe("名前");
+      expect(camelCase("café crème")).toBe("caféCrème");
+      expect(camelCase("e\u0301tat civil")).toBe("e\u0301tatCivil");
+    });
+
   });

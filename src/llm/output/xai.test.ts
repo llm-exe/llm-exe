@@ -138,15 +138,20 @@ describe("llm-exe:output/OutputXAIChat", () => {
     expect(output.name).toBe("xai-from-config");
   });
 
-  it("handles missing choices array", () => {
-    const mockWithoutChoices = {
-      ...mock,
-      choices: undefined,
-    };
-    const output = OutputXAIChat(mockWithoutChoices as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputXAIChat({ ...mock, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
+  });
+
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputXAIChat({ ...mock, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   describe("alternate choices via BaseLlmOutput accessors", () => {
@@ -213,5 +218,97 @@ describe("llm-exe:output/OutputXAIChat", () => {
         },
       ]);
     });
+  });
+});
+
+describe("OutputXAIChat null entries inside choices and tool_calls (#1017)", () => {
+  const base = { id: "c1", model: "m", created: 1, usage: {} };
+
+  it("treats tool_calls: null as no tool calls", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [
+        { finish_reason: "stop", message: { content: "hi", tool_calls: null } },
+      ],
+    } as any);
+    expect(out.content).toEqual([{ type: "text", text: "hi" }]);
+  });
+
+  it("returns empty content when the first choice is null", () => {
+    const out = OutputXAIChat({ ...base, choices: [null] } as any);
+    expect(out.content).toEqual([]);
+    expect(out.stopReason).toBeUndefined();
+  });
+
+  it("keeps a null alternate choice as an empty option", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [{ finish_reason: "stop", message: { content: "A" } }, null],
+    } as any);
+    expect(out.options).toEqual([[]]);
+  });
+
+  it("skips a null entry in tool_calls and keeps valid calls", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            content: null,
+            tool_calls: [
+              null,
+              { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+            ],
+          },
+        },
+      ],
+    } as any);
+    expect(out.content).toEqual([
+      { functionId: "t1", type: "function_use", name: "fn", input: {} },
+    ]);
+  });
+
+  it("does not throw on a tool call missing its function payload", () => {
+    expect(() =>
+      OutputXAIChat({
+        ...base,
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: { content: null, tool_calls: [{ id: "t1", type: "function" }] },
+          },
+        ],
+      } as any),
+    ).not.toThrow();
+  });
+
+  it("skips a tool call missing its function payload and keeps valid calls", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            content: null,
+            tool_calls: [
+              { id: "t0", type: "function" },
+              { id: "t1", type: "function", function: { name: "fn", arguments: "{}" } },
+            ],
+          },
+        },
+      ],
+    } as any);
+    expect(out.content).toEqual([
+      { functionId: "t1", type: "function_use", name: "fn", input: {} },
+    ]);
+  });
+
+  it("keeps an empty-string text block (unlike DeepSeek)", () => {
+    const out = OutputXAIChat({
+      ...base,
+      choices: [{ finish_reason: "stop", message: { content: "" } }],
+    } as any);
+    expect(out.content).toEqual([{ type: "text", text: "" }]);
   });
 });

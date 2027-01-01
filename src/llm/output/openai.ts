@@ -1,3 +1,4 @@
+import { assertResponseShape } from "./_utils/assertResponseShape";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   Config,
@@ -20,6 +21,8 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
 
   if (result?.message?.tool_calls) {
     for (const call of result.message.tool_calls) {
+      // Skip malformed entries (null, or no `function`) and keep the valid ones.
+      if (!call?.function) continue;
       out.push({
         functionId: call.id,
         type: "function_use",
@@ -36,12 +39,22 @@ export function OutputOpenAIChat(
   result: OpenAiResponse,
   _config?: Config<any>
 ) {
+  assertResponseShape(
+    Array.isArray(result?.choices) && result.choices.length > 0,
+    result,
+    {
+      operation: "OutputOpenAIChat",
+      provider: _config?.provider ?? "openai.chat",
+      expected: "a non-empty choices array",
+    }
+  );
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "openai.unknown";
   const created = result.created;
 
-  const [_content, ..._options] = result?.choices || [];
+  const [_content, ..._options] = result.choices;
 
   const stopReason = _content?.finish_reason;
   const content = formatResult(_content);

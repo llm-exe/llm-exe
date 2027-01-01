@@ -2,6 +2,7 @@ import {
   isOutputResult,
   isOutputResultContentText,
   isToolCall,
+  hasFunctionCall,
   hasToolCall,
   isUserMessage,
   isAssistantMessage,
@@ -217,13 +218,16 @@ describe("guards", () => {
     });
   });
 
-  describe("hasToolCall", () => {
+  describe.each([
+    ["hasFunctionCall", hasFunctionCall],
+    ["hasToolCall", hasToolCall],
+  ])("%s", (_name, hasCall) => {
     it("returns true when array contains tool call", () => {
       const results = [
         { type: "text", text: "Hello" },
         { type: "function_use", functionId: "123", name: "test", input: {} },
       ];
-      expect(hasToolCall(results)).toBe(true);
+      expect(hasCall(results)).toBe(true);
     });
 
     it("returns true when array contains only tool calls", () => {
@@ -231,7 +235,7 @@ describe("guards", () => {
         { type: "function_use", functionId: "123", name: "test1", input: {} },
         { type: "function_use", functionId: "456", name: "test2", input: {} },
       ];
-      expect(hasToolCall(results)).toBe(true);
+      expect(hasCall(results)).toBe(true);
     });
 
     it("returns false when array contains no tool calls", () => {
@@ -239,25 +243,25 @@ describe("guards", () => {
         { type: "text", text: "Hello" },
         { type: "text", text: "World" },
       ];
-      expect(hasToolCall(results)).toBe(false);
+      expect(hasCall(results)).toBe(false);
     });
 
     it("returns false for empty array", () => {
-      expect(hasToolCall([])).toBe(false);
+      expect(hasCall([])).toBe(false);
     });
 
     it("returns false for null", () => {
-      expect(hasToolCall(null)).toBe(false);
+      expect(hasCall(null)).toBe(false);
     });
 
     it("returns false for undefined", () => {
-      expect(hasToolCall(undefined)).toBe(false);
+      expect(hasCall(undefined)).toBe(false);
     });
 
     it("returns false for non-array", () => {
-      expect(hasToolCall("string")).toBe(false);
-      expect(hasToolCall(123)).toBe(false);
-      expect(hasToolCall({})).toBe(false);
+      expect(hasCall("string")).toBe(false);
+      expect(hasCall(123)).toBe(false);
+      expect(hasCall({})).toBe(false);
     });
 
     it("returns false when array contains invalid items", () => {
@@ -267,7 +271,7 @@ describe("guards", () => {
         { type: "function_use" }, // missing functionId
         { functionId: "123" }, // missing type
       ];
-      expect(hasToolCall(results)).toBe(false);
+      expect(hasCall(results)).toBe(false);
     });
 
     it("returns true when at least one valid tool call exists", () => {
@@ -277,7 +281,7 @@ describe("guards", () => {
         { type: "function_use", functionId: "valid-123" }, // This one is valid
         { type: "function_use" }, // Invalid - missing functionId
       ];
-      expect(hasToolCall(results)).toBe(true);
+      expect(hasCall(results)).toBe(true);
     });
   });
 

@@ -153,6 +153,7 @@ describe("anthropicPromptSanitize", () => {
       "claude-haiku-5-5",
       "claude-fable-5",
       "claude-fable-5-1",
+      "claude-fable-5-2",
     ])(
       "should warn on newer 4.6+/5-generation model %s",
       (model) => {

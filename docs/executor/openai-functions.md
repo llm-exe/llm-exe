@@ -71,7 +71,7 @@ Tool definitions are normalized internally, so the same `functions` array works 
 
 The tool-calling executor returns one of two things, depending on what the LLM did:
 
-- **The LLM called one or more tools** — you get the normalized content array, `OutputResultContent[]`. Each tool call is an object with `type: "function_use"`, plus `name`, `input`, and `functionId`.
+- **The LLM called one or more tools** — you get the normalized content array, `OutputResultContent[]`. Each tool call is an object with `type: "function_use"`, plus `name`, `input`, and `functionId`. Both `OutputResultContent` and the tool-call type `OutputResultsFunction` are exported from `llm-exe` for typing your own handlers.
 - **The LLM replied with text instead** — you get the output of the parser you passed in (a `string` by default, since the executor falls back to the string parser).
 
 Use the exported `guards.isFunctionCall` type guard to tell them apart without hand-writing checks:
@@ -108,6 +108,8 @@ A parser passed to `createLlmFunctionExecutor` only applies to the **text** path
 ## Replying With Tool Results
 
 Tool calling is a loop: run the tool, add the result back to the conversation, and call the executor again. `functionId` is what ties a result back to the call that produced it — see [Dialogue](/state/dialogue) for storing the running history, and [`addFromHistory`](/prompt/chat) for replaying it into the next prompt.
+
+Gemini also puts a `thoughtSignature` on some tool calls and expects it back with them. When you add the calls above with `setToolCallMessage`, pass `item.thoughtSignature` along with the name, arguments, and id. If you use `llm.call()` directly, `dialogue.addFromOutput(output)` does that for you. For a call without one, llm-exe sends the placeholder Google documents, so older history still works, but [Google says](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thought-signatures) the placeholder makes answers worse. Pass the real one whenever you have it. The signature isn't sent to other providers.
 
 ## See Also
 

@@ -51,7 +51,8 @@ export function openaiPromptMessageCallback(_message: any) {
       : [function_call];
     message.role = "assistant";
     message.tool_calls = toolsArr.map((call: any) => {
-      const { id, ...functionCall } = call;
+      // the signature is Gemini's, and stays out of other providers' requests
+      const { id, thoughtSignature, ...functionCall } = call;
       return {
         id,
         type: "function",

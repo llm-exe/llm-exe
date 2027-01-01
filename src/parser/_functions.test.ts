@@ -103,7 +103,7 @@ describe("createParser", () => {
   it("throws LlmExeError with parser.invalid_type for an unknown parser type", () => {
     try {
       createParser("nope" as any);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("parser.invalid_type");

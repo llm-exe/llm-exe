@@ -106,6 +106,8 @@ executor.on("onComplete", (exec) => console.log(exec.output ?? exec.error?.messa
 | `executorMetadata.type`            | all hooks                            | Type of executor (e.g. `"llm-executor"`)         |
 | `executorMetadata.created`         | all hooks                            | Timestamp when the executor was created (ms since epoch) |
 | `executorMetadata.executions`      | all hooks                            | Number of times this executor has run            |
+| `executorMetadata.traceId`         | all hooks                            | The per-call `traceId` passed to `execute()`. If none was passed, it is the ID set with `.withTraceId()`. On LLM executors it then falls back to the `traceId` option passed to `useLlm()`. `null` when no trace ID is set. See [Trace ID](#trace-id) |
+| `executorMetadata.metadata`        | all hooks                            | Always `undefined` in hooks. It is only set when you call `executor.getMetadata(extra)` yourself |
 | `executorMetadata.llm`             | all hooks (LLM executors)            | The LLM's `getMetadata()`: options such as `model` and `maxTokens`, plus `timeout`, `numOfAttempts` and request `metrics`. API keys are removed (see below) |
 
 `executorMetadata.llm` is passed to every hook, so provider credentials are kept out of it. Any option whose name matches `/api_?key|secret|access_?key|password/i`, or that is used in the provider's request headers, is removed before hooks see it. This covers `openAiApiKey`, `anthropicApiKey`, `geminiApiKey`, `xAiApiKey`, `deepseekApiKey`, the AWS keys, and a custom `apiKeyMapping` key from `createOpenAiCompatibleConfiguration`.

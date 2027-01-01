@@ -65,7 +65,7 @@ describe("getEmbeddingConfig", () => {
     const invalidProvider = "invalid.provider" as EmbeddingProviderKey;
     try {
       getEmbeddingConfig(invalidProvider);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("embedding.invalid_provider");
@@ -88,7 +88,7 @@ describe("getEmbeddingConfig", () => {
   it("throws LlmExeError with embedding.missing_provider for a missing provider", () => {
     try {
       getEmbeddingConfig("" as EmbeddingProviderKey);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("embedding.missing_provider");
@@ -261,7 +261,7 @@ describe("embeddingConfigs", () => {
       const transform = getTransform();
       try {
         transform(512, { model: "cohere.embed-english-v3" }, {});
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("embedding.unsupported_dimensions");
@@ -374,7 +374,7 @@ describe("embeddingConfigs", () => {
       const transform = getTextsTransform();
       try {
         transform(["a", imageItem], { input: ["a", imageItem] }, {});
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("embedding.unsupported_input");
@@ -527,7 +527,7 @@ describe("embeddingConfigs", () => {
       const transform = getInputTransform(providerKey);
       try {
         transform([imageItem], { model: "some-model" }, {});
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("embedding.unsupported_input");

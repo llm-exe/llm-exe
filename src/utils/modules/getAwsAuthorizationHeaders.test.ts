@@ -230,7 +230,7 @@ describe("getAwsAuthorizationHeaders", () => {
           awsSessionToken: undefined,
         }
       );
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toBe("auth.aws_signing_input_missing");

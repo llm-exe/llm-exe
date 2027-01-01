@@ -81,7 +81,8 @@ executors.hasFunction("searchInternet"); // true
 // Get a function by name
 const fn = executors.getFunction("searchInternet");
 
-// Call a function by name — input is parsed from a JSON string
+// Call a function by name. A string that starts with `{` is parsed as JSON,
+// and invalid JSON is an error. Any other string is passed as { input: "<string>" }.
 const result = await executors.callFunction(
   "searchInternet",
   JSON.stringify({ query: "llm-exe docs" })
@@ -146,6 +147,8 @@ const validation = await executors.validateFunctionInput(
 // validation: { result: false, attributes: { error: "Missing 'to' field" } }
 ```
 
+`callFunction` runs `validateInput` for you before the handler. If validation fails, it returns the validation error message (here `"Missing 'to' field"`) and the handler doesn't run. Call `validateFunctionInput` yourself only when you want the validation result without running the handler.
+
 ### Callable Errors
 
 Callable executor failures use structured `LlmExeError` codes:
@@ -155,16 +158,41 @@ Callable executor failures use structured `LlmExeError` codes:
 | `callable.invalid_handler` | The callable was created without a valid function or executor handler |
 | `callable.handler_not_found` | `useExecutors` could not find a callable with the requested name |
 | `callable.validation_failed` | Callable input validation failed |
+| `callable.invalid_input` | The string input starts with `{` but is not valid JSON |
 
 Use `isLlmExeError` to check callable failure codes.
 
 ```ts
+import { createCallableExecutor, isLlmExeError } from "llm-exe";
+
 try {
-  await executors.callFunction("sendEmail", input);
+  // no handler, so this throws
+  createCallableExecutor({
+    name: "sendEmail",
+    description: "Send an email",
+    input: "{}",
+  });
 } catch (error) {
-  if (isLlmExeError(error, "callable.handler_not_found")) {
-    // Ask the model to choose one of the available functions.
+  if (isLlmExeError(error, "callable.invalid_handler")) {
+    console.error(error.context?.functionName); // "sendEmail"
   }
+}
+```
+
+::: warning `callFunction` does not throw
+If the function doesn't exist or its handler throws, `callFunction` resolves to the error message as a plain string, even though its declared return type is `{ result, attributes }`. A `try/catch` around it won't see the error. `validateFunctionInput` doesn't throw either: it returns `{ result: false, attributes: { error } }`.
+:::
+
+Check for a missing function with `hasFunction`, and for a failed call with `typeof`:
+
+```ts
+if (!executors.hasFunction(name)) {
+  // Ask the model to choose one of the available functions.
+}
+
+const response = await executors.callFunction(name, input);
+if (typeof response === "string") {
+  // The call failed, and `response` is the error message.
 }
 ```
 

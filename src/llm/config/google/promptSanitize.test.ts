@@ -230,21 +230,28 @@ describe("googleGeminiPromptSanitize", () => {
 
   // Bug (#1114): only a single system message is turned into a user message.
   // With two or more, all of them move to system_instruction and nothing is
-  // left to answer. Change to `it` once fixed.
-  it.failing("keeps at least one message when all messages are system messages", () => {
+  // left to answer. The first system message stays as the system instruction
+  // and the rest become user content, matching the Anthropic sanitizer.
+  it("keeps at least one message when all messages are system messages", () => {
     (googleGeminiPromptMessageCallback as jest.Mock).mockImplementation(
       (msg) => ({ role: msg.role, parts: [{ text: msg.content }] })
     );
 
+    const out: Record<string, any> = {};
     const result = googleGeminiPromptSanitize(
       [
         { role: "system", content: "System 1" },
         { role: "system", content: "System 2" },
       ],
       {},
-      {}
+      out
     );
 
-    expect(result.length).toBeGreaterThan(0);
+    expect(out.system_instruction).toEqual({
+      parts: [{ text: "System 1" }],
+    });
+    expect(result).toEqual([
+      { role: "user", parts: [{ text: "System 2" }] },
+    ]);
   });
 });

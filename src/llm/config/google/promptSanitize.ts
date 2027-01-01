@@ -87,6 +87,20 @@ export function googleGeminiPromptSanitize(
       return [{ role: "user", parts: [{ text: _messages[0].content }] }];
     }
 
+    if (_messages.every((message) => message.role === "system")) {
+      // Keep the first system message as the system instruction and send the
+      // rest as user content, so Gemini always has something to answer (the
+      // same split the Anthropic sanitizer uses for multiple system messages).
+      const [firstSystemMessage, ...remainingSystemMessages] = _messages;
+      _outputObj.system_instruction = {
+        parts: [{ text: firstSystemMessage.content }],
+      };
+      const result = remainingSystemMessages.map((message) =>
+        googleGeminiPromptMessageCallback({ ...message, role: "user" })
+      );
+      return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
+    }
+
     const hasSystemInstruction = _messages.some(
       (message) => message.role === "system"
     );

@@ -414,6 +414,22 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     ]);
   });
 
+  it("keeps tool result ids when formatting a chat history placeholder", async () => {
+    const prompt = new ChatPrompt("Hello").addChatHistoryPlaceholder("chat");
+    const chat = [
+      {
+        role: "function_call",
+        content: null,
+        function_call: { name: "weather", arguments: "{}", id: "call_1" },
+      },
+      { role: "function", name: "weather", content: "sunny", id: "call_1" },
+      { role: "function", name: "legacy", content: "no id" },
+    ];
+
+    expect(prompt.format({ chat }).slice(1)).toStrictEqual(chat);
+    expect((await prompt.formatAsync({ chat })).slice(1)).toStrictEqual(chat);
+  });
+
   it("can add messages from addChatHistoryPlaceholder", () => {
     const prompt = new ChatPrompt("Hello");
 

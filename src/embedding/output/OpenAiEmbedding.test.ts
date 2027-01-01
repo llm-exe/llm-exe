@@ -104,26 +104,28 @@ describe("OpenAiEmbedding", () => {
     });
   });
 
-  it("should handle result without data gracefully", () => {
-    const resultWithoutData = {
-      ...sampleResult,
-      data: undefined,
-    };
-    const config = { model: "text-similarity-curie-001" };
-    
-    OpenAiEmbedding(resultWithoutData as any, config);
+  it.each([
+    ["no data", undefined],
+    ["empty data", []],
+    ["an item without an embedding", [{ object: "", index: 0 }]],
+  ])("should throw when the result has %s", (_name, data) => {
+    expect(() =>
+      OpenAiEmbedding({ ...sampleResult, data } as any, { model: "m" })
+    ).toThrow(
+      expect.objectContaining({ code: "embedding.invalid_response_shape" })
+    );
+    expect(mockBaseEmbeddingOutput).not.toHaveBeenCalled();
+  });
 
-    expect(mockDeepClone).toHaveBeenCalledWith(resultWithoutData);
-    expect(mockBaseEmbeddingOutput).toHaveBeenCalledWith({
-      model: "text-similarity-ada-001",
-      created: expect.any(Number),
-      usage: {
-        output_tokens: 0,
-        input_tokens: 5,
-        total_tokens: 10,
-      },
-      embedding: [],
-    });
+  it("should accept a base64 string embedding", () => {
+    OpenAiEmbedding(
+      { ...sampleResult, data: [{ object: "", index: 0, embedding: "AAAAPw==" }] } as any,
+      { model: "m" }
+    );
+
+    expect(mockBaseEmbeddingOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ embedding: ["AAAAPw=="] })
+    );
   });
 
   it("should handle result without usage gracefully", () => {

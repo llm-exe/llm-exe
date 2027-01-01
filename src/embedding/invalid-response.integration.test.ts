@@ -75,12 +75,28 @@ async function callAndCatch(provider: Provider): Promise<unknown> {
 }
 
 describe("embeddings: HTTP 200 with a body that is not an embedding", () => {
-  it.each(invalidBodies)(
-    "cohere rejects %s with a typed error",
-    async (_name, body, contentType) => {
-      respondWith(body, contentType);
+  describe.each(["openai", "titan", "cohere"] as const)("%s", (provider) => {
+    it.each(invalidBodies)(
+      "rejects %s with a typed error",
+      async (_name, body, contentType) => {
+        respondWith(body, contentType);
 
-      const error = await callAndCatch("cohere");
+        const error = await callAndCatch(provider);
+
+        expect(isLlmExeError(error, "embedding.invalid_response_shape")).toBe(
+          true
+        );
+      }
+    );
+  });
+
+  // Cohere reads the body before checking it, so null is a separate case there.
+  it.each(["openai", "titan"] as const)(
+    "%s rejects a null body with a typed error",
+    async (provider) => {
+      respondWith("null", "application/json");
+
+      const error = await callAndCatch(provider);
 
       expect(isLlmExeError(error, "embedding.invalid_response_shape")).toBe(
         true
@@ -88,17 +104,12 @@ describe("embeddings: HTTP 200 with a body that is not an embedding", () => {
     }
   );
 
-  // Bug (#1113): these resolve, and getEmbedding() then returns undefined
-  // although it is typed number[]. Change to describe/it.each once fixed.
-  describe.each(["openai", "titan"] as const)("%s", (provider) => {
-    it.failing.each(invalidBodies)(
-      "rejects %s with a typed error",
-      async (_name, body, contentType) => {
-        respondWith(body, contentType);
+  it("openai rejects an empty data array", async () => {
+    respondWith(JSON.stringify({ data: [] }), "application/json");
 
-        expect(isLlmExeError(await callAndCatch(provider))).toBe(true);
-      }
-    );
+    const error = await callAndCatch("openai");
+
+    expect(isLlmExeError(error, "embedding.invalid_response_shape")).toBe(true);
   });
 });
 

@@ -1,17 +1,30 @@
 import { OpenAiEmbeddingApiResponseOutput } from "@/types";
 import { deepClone } from "@/utils/modules/deepClone";
 import { BaseEmbeddingOutput } from "@/embedding/output/BaseEmbeddingOutput";
+import { assertResponseShape } from "@/llm/output/_utils/assertResponseShape";
 
 export function OpenAiEmbedding(
   result: OpenAiEmbeddingApiResponseOutput,
   config: { model?: string }
 ) {
+  assertResponseShape(
+    Array.isArray(result?.data) &&
+      result.data.length > 0 &&
+      result.data.every((item) => item?.embedding),
+    result,
+    {
+      operation: "OpenAiEmbedding",
+      provider: "openai.embedding",
+      expected: "a data array with embeddings",
+      code: "embedding.invalid_response_shape",
+    }
+  );
+
   const __result = deepClone(result);
   const model = __result.model || config.model || "openai.unknown";
   const created = new Date().getTime();
 
-  const results = result?.data || [];
-  const embedding = results.map((a) => a.embedding);
+  const embedding = result.data.map((a) => a.embedding);
 
   const usage = {
     output_tokens: 0,

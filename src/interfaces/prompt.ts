@@ -33,4 +33,10 @@ export interface PromptOptions extends PromptTemplateOptions {
 
 export interface ChatPromptOptions extends PromptOptions {
   allowUnsafeUserTemplate?: boolean;
+  /**
+   * When `false`, `assistant` messages are sent as written instead of being
+   * rendered as templates, so a replayed model reply that contains `{{...}}`
+   * is not changed. Defaults to `true`.
+   */
+  allowUnsafeAssistantTemplate?: boolean;
 }

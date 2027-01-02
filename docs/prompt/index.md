@@ -76,6 +76,7 @@ See [Prompt Validation](/prompt/validation).
 | `postFilters` | `((prompt: string) => string)[]` | `[]` | Functions that run on the rendered output **after** rendering. |
 | `replaceTemplateString` | `(...args: any[]) => string` | built-in Handlebars renderer | Replaces the renderer `format()` uses. Advanced; you rarely need it. |
 | `allowUnsafeUserTemplate` | `boolean` | `true` | **Chat prompts only.** Set to `false` to send `user` messages as literal text instead of rendering them as templates. Turn this off when user messages contain untrusted input. |
+| `allowUnsafeAssistantTemplate` | `boolean` | `true` | **Chat prompts only.** Set to `false` to send `assistant` messages as literal text instead of rendering them as templates. Turn this off when you add a model's earlier replies to the prompt, because a reply can contain <code v-pre>{{...}}</code>. |
 
 ## Prompt Classes
 

@@ -154,12 +154,13 @@ export function googleGeminiPromptMessageCallback(_message: IChatMessage) {
 
     parts.push(
       ...toolsArr.map((call: any) => {
-        const { name, arguments: input } = call;
+        const { name, arguments: input, thoughtSignature } = call;
         return {
           functionCall: {
             name,
             args: maybeParseJSON(input),
           },
+          ...(thoughtSignature && { thoughtSignature }),
         };
       })
     );

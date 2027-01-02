@@ -186,11 +186,12 @@ describe("OutputOpenAIChat", () => {
     expect(output.name).toBe("openai.unknown");
   });
 
-  it("handles empty choices array", () => {
-    const response = { ...baseResponse, choices: [] };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
+  it("throws on an empty choices array", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: [] } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("handles missing usage data", () => {
@@ -203,15 +204,15 @@ describe("OutputOpenAIChat", () => {
     });
   });
 
-  it("handles undefined choices", () => {
-    const response = { ...baseResponse, choices: undefined };
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content).toEqual([]);
-    expect(output.options).toEqual([]);
-    expect(output.stopReason).toBeUndefined();
+  it("throws when choices is missing", () => {
+    expect(() =>
+      OutputOpenAIChat({ ...baseResponse, choices: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
-  it("handles tool call with non-JSON arguments", () => {
+  it("rejects non-JSON tool arguments without exposing the input", () => {
     const response = {
       ...baseResponse,
       choices: [
@@ -233,13 +234,11 @@ describe("OutputOpenAIChat", () => {
       ],
     };
 
-    const output = OutputOpenAIChat(response as any);
-    expect(output.content[0]).toEqual({
-      type: "function_use",
-      functionId: "call_1",
-      name: "echo",
-      input: {},
-    });
+    const run = () => OutputOpenAIChat(response as any);
+    expect(run).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
+    expect(run).not.toThrow(/plain text not json/);
   });
 
   it("preserves response id and created timestamp", () => {
@@ -282,6 +281,55 @@ describe("OutputOpenAIChat", () => {
         finish_reason: "stop",
       });
       expect(output.content).toEqual([]);
+    });
+
+    it("skips a null tool_calls entry and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            null,
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: '{"a":1}' },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        {
+          type: "function_use",
+          functionId: "call_1",
+          name: "fn",
+          input: { a: 1 },
+        },
+      ]);
+    });
+
+    it("skips a tool call that has no function and keeps the valid calls", () => {
+      const output = withChoice({
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            { id: "call_0", type: "function" },
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "fn", arguments: "{}" },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      });
+      expect(output.content).toEqual([
+        { type: "function_use", functionId: "call_1", name: "fn", input: {} },
+      ]);
     });
 
     it("handles an empty tool_calls array", () => {
@@ -463,8 +511,7 @@ describe("OutputOpenAIChat", () => {
       expect(out.options).toEqual([[]]);
     });
 
-    // Bug: formatResult reads call.id / call.function.name without a null guard.
-    it.failing("skips a null entry in tool_calls and keeps valid calls", () => {
+    it("skips a null entry in tool_calls and keeps valid calls", () => {
       const out = OutputOpenAIChat({
         ...base,
         choices: [
@@ -485,8 +532,7 @@ describe("OutputOpenAIChat", () => {
       ]);
     });
 
-    // Bug: a tool call with no `function` key throws on call.function.name.
-    it.failing("does not throw on a tool call missing its function payload", () => {
+    it("does not throw on a tool call missing its function payload", () => {
       expect(() =>
         OutputOpenAIChat({
           ...base,

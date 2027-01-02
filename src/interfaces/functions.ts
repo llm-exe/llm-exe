@@ -68,7 +68,7 @@ export interface ExecutorExecutionMetadata<
   // Defaults to `any` for executors that don't pin it.
   handlerInput?: HI;
   // Raw, pre-parse handler return. For LLM executors this is the normalized
-  // `BaseLlCall`, so hooks can reach `handlerOutput.getResult().usage` with
+  // `BaseLlmCall`, so hooks can reach `handlerOutput.getResult().usage` with
   // full types. Defaults to `any` for executors that don't pin it.
   handlerOutput?: R;
   output?: O;

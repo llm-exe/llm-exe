@@ -38,6 +38,7 @@ const ALL_CODES = [
   "callable.invalid_handler",
   "callable.handler_not_found",
   "callable.validation_failed",
+  "callable.invalid_input",
   "template.invalid_helper_arguments",
   "state.invalid_arguments",
   "auth.aws_signing_input_missing",

@@ -78,6 +78,41 @@ describe("defineSchema", () => {
     expect(result.action).toBe("go");
   });
 
+  it("parser output has no index signature, matching runtime additionalProperties: false (#998)", () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: { answer: { type: "string" } },
+      required: ["answer"],
+    });
+    const additional: Equals<typeof schema.additionalProperties, false> = true;
+    expect(additional).toBe(true);
+    expect(schema.additionalProperties).toBe(false);
+
+    const parser = createParser("json", { schema });
+    const result = parser.parse(JSON.stringify({ answer: "a" }));
+
+    const exact: Equals<typeof result, { answer: string }> = true;
+    expect(exact).toBe(true);
+    // @ts-expect-error - unknown keys are rejected at compile time
+    expect(result.anwser).toBeUndefined();
+
+    expect(() =>
+      parser.parse(JSON.stringify({ answer: "a", extra: 1 }))
+    ).toThrow();
+  });
+
+  it("overrides a caller-provided additionalProperties: true in the type (#998)", () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: { answer: { type: "string" } },
+      required: ["answer"],
+      additionalProperties: true,
+    });
+    const additional: Equals<typeof schema.additionalProperties, false> = true;
+    expect(additional).toBe(true);
+    expect(schema.additionalProperties).toBe(false);
+  });
+
   it("does not deep-import json-schema-to-ts internals (breaks nodenext consumers, #947)", () => {
     const source = readFileSync(join(__dirname, "defineSchema.ts"), "utf8");
     expect(source).not.toMatch(/from\s+["']json-schema-to-ts\/lib/);

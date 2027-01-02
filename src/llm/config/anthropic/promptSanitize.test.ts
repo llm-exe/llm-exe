@@ -147,12 +147,15 @@ describe("anthropicPromptSanitize", () => {
     it.each([
       "claude-opus-5",
       "claude-opus-5-5",
+      "claude-opus-5-6",
       "claude-opus-4-8",
       "claude-sonnet-5",
       "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "claude-haiku-5-5",
       "claude-fable-5",
       "claude-fable-5-1",
+      "claude-fable-5-2",
     ])(
       "should warn on newer 4.6+/5-generation model %s",
       (model) => {
@@ -225,6 +228,8 @@ describe("anthropicPromptSanitize", () => {
       "anthropic.claude-haiku-5-5-v1:0",
       "us.anthropic.claude-sonnet-5-v1:0",
       "global.anthropic.claude-opus-5",
+      "global.anthropic.claude-opus-5-6",
+      "global.anthropic.claude-sonnet-5-6",
       "us-gov.anthropic.claude-opus-4-7-v1:0",
       "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-opus-4-7-v1:0",
       "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6",

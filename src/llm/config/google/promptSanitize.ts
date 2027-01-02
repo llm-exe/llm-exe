@@ -33,6 +33,30 @@ function mergeConsecutiveSameRole(
   return merged;
 }
 
+/**
+ * Gemini rejects a request when the first function call of a step has no
+ * thought signature. Google documents this value for calls that never had one,
+ * such as history written by hand or saved from another provider.
+ * https://aistudio.google.com/docs/thought-signatures?generate-content=true
+ */
+const PLACEHOLDER_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
+
+function signFirstFunctionCall(
+  message: Record<string, any>
+): Record<string, any> {
+  const firstCall = message.parts.find((part: any) => part.functionCall);
+  if (!firstCall || firstCall.thoughtSignature) return message;
+
+  return {
+    ...message,
+    parts: message.parts.map((part: any) =>
+      part === firstCall
+        ? { ...part, thoughtSignature: PLACEHOLDER_THOUGHT_SIGNATURE }
+        : part
+    ),
+  };
+}
+
 export function googleGeminiPromptSanitize(
   _messages: string | IChatMessages,
   _inputBodyObj: Record<string, any>,
@@ -63,6 +87,20 @@ export function googleGeminiPromptSanitize(
       return [{ role: "user", parts: [{ text: _messages[0].content }] }];
     }
 
+    if (_messages.every((message) => message.role === "system")) {
+      // Keep the first system message as the system instruction and send the
+      // rest as user content, so Gemini always has something to answer (the
+      // same split the Anthropic sanitizer uses for multiple system messages).
+      const [firstSystemMessage, ...remainingSystemMessages] = _messages;
+      _outputObj.system_instruction = {
+        parts: [{ text: firstSystemMessage.content }],
+      };
+      const result = remainingSystemMessages.map((message) =>
+        googleGeminiPromptMessageCallback({ ...message, role: "user" })
+      );
+      return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
+    }
+
     const hasSystemInstruction = _messages.some(
       (message) => message.role === "system"
     );
@@ -87,11 +125,11 @@ export function googleGeminiPromptSanitize(
       const result = withoutSystemInstructions.map(
         googleGeminiPromptMessageCallback
       );
-      return mergeConsecutiveSameRole(result);
+      return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
     }
 
     const result = _messages.map(googleGeminiPromptMessageCallback);
-    return mergeConsecutiveSameRole(result);
+    return mergeConsecutiveSameRole(result).map(signFirstFunctionCall);
   }
 
   throw new LlmExeError("Invalid messages format", {

@@ -76,7 +76,7 @@ describe("llm-exe:parser/error contract", () => {
   it.each(parseFailures)("$name throws parser.parse_failed as LlmExeError", ({ parse }) => {
     try {
       parse();
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(LlmExeError);
       expect((error as LlmExeError).code).toEqual("parser.parse_failed");
@@ -87,7 +87,7 @@ describe("llm-exe:parser/error contract", () => {
   it.each(invalidInputs)("$name throws parser.invalid_input as LlmExeError", ({ parse }) => {
     try {
       parse();
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(LlmExeError);
       expect((error as LlmExeError).code).toEqual("parser.invalid_input");
@@ -109,7 +109,7 @@ describe("llm-exe:parser/error contract", () => {
 
     try {
       parser.parse("{}");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (error) {
       expect(isLlmExeError(error, "parser.schema_validation_failed")).toBe(true);
       expect(isLlmExeError(error, "parser.parse_failed")).toBe(false);

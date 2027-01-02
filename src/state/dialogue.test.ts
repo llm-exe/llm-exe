@@ -499,6 +499,7 @@ describe("llm-exe:state/Dialogue", () => {
         id: "call_1",
         name: "getWeather",
         arguments: "{}",
+        thoughtSignature: "sig-1",
       });
       original.setFunctionMessage("sunny", "getWeather", "call_1");
 
@@ -540,11 +541,20 @@ describe("llm-exe:state/Dialogue", () => {
       expect(history[2].content).toEqual("Assistant msg");
     });
 
-    it("does not set function message with empty content", () => {
+    it("keeps an empty tool result paired with its call when restoring history", () => {
       const dialogue = new Dialogue("main");
-      dialogue.setFunctionMessage("", "test_fn");
+      dialogue.addToolCallMessage({ name: "search", arguments: "{}", id: "call_1" });
+      dialogue.addToolMessage("", "search", "call_1");
+
       const history = dialogue.getHistory();
-      expect(history).toHaveLength(0);
+      expect(history).toHaveLength(2);
+      expect(history[1]).toEqual({
+        role: "function",
+        name: "search",
+        id: "call_1",
+        content: "",
+      });
+      expect(new Dialogue("copy").setHistory(history).getHistory()).toEqual(history);
     });
 
     it("setFunctionMessage with id parameter", () => {
@@ -793,6 +803,25 @@ describe("llm-exe:state/Dialogue", () => {
       expect(history[0].function_call?.name).toEqual("calculate");
       expect(history[0].function_call?.arguments).toEqual('{"x":1,"y":2}');
       expect(history[0].function_call?.id).toEqual("call-123");
+    });
+
+    it("keeps a gemini call's signature, and adds no field when there is none", () => {
+      const dialogue = new Dialogue("main").addFromOutput(
+        mockOutputResultObject([
+          {
+            type: "function_use",
+            name: "a",
+            input: {},
+            functionId: "call-1",
+            thoughtSignature: "sig-1",
+          },
+          { type: "function_use", name: "b", input: {}, functionId: "call-2" },
+        ])
+      );
+
+      const [signed, unsigned] = dialogue.getHistory() as any[];
+      expect(signed.function_call.thoughtSignature).toEqual("sig-1");
+      expect(unsigned.function_call).not.toHaveProperty("thoughtSignature");
     });
 
     it("adds multiple function calls", () => {

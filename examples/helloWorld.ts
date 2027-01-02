@@ -23,14 +23,14 @@ export async function helloWorld(input: string) {
   const prompt = createPrompt("chat", PROMPT);
   const parser = createParser("string");
 
-  prompt.addUserMessage(input);
+  prompt.addUserMessage("{{{input}}}");
 
   return createLlmExecutor({
     name: "extract",
     llm,
     prompt,
     parser,
-  }).execute({});
+  }).execute({ input });
 }
 // #endregion function
 // #endregion file

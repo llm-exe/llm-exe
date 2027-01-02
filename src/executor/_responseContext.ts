@@ -1,4 +1,4 @@
-import type { BaseLlCall, OutputUsage } from "@/types";
+import type { BaseLlmCall, OutputUsage } from "@/types";
 import { isLlmExeError } from "@/errors";
 import type { ResponseErrorContext } from "@/errors";
 
@@ -10,7 +10,7 @@ const ENRICHABLE_CODES = [
   "parser.schema_validation_failed",
 ] as const;
 
-function readResponseContext(out: BaseLlCall): ResponseErrorContext {
+function readResponseContext(out: BaseLlmCall): ResponseErrorContext {
   const context: ResponseErrorContext = {};
   if (!out || typeof out.getResult !== "function") return context;
 
@@ -41,7 +41,7 @@ function readResponseContext(out: BaseLlCall): ResponseErrorContext {
  * The error instance, code, message, cause and stack are preserved, and
  * existing context keys win — the response only fills in what is missing.
  */
-export function attachResponseContext<E>(error: E, out: BaseLlCall): E {
+export function attachResponseContext<E>(error: E, out: BaseLlmCall): E {
   if (!isLlmExeError(error, ENRICHABLE_CODES)) return error;
 
   const responseContext = readResponseContext(out);

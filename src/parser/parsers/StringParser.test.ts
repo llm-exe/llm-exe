@@ -40,7 +40,7 @@ describe("llm-exe:parser/StringParser", () => {
     const badValue = ["Hello"] as unknown as string;
     try {
       parser.parse(badValue)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).code).toEqual("parser.invalid_input")
@@ -58,7 +58,7 @@ describe("llm-exe:parser/StringParser", () => {
     const badValue = {hello: "world"} as unknown as string;
     try {
       parser.parse(badValue)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).code).toEqual("parser.invalid_input")
@@ -86,7 +86,7 @@ describe("llm-exe:parser/StringParser", () => {
     };
     try {
       parser.parse(outputResult as any)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toEqual({

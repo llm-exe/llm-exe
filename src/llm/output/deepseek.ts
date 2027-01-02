@@ -1,3 +1,4 @@
+import { assertResponseShape } from "./_utils/assertResponseShape";
 import { getChatCompletionUsage } from "./_utils/getChatCompletionUsage";
 import {
   Config,
@@ -6,7 +7,7 @@ import {
   OutputResultContent,
 } from "@/types";
 import { formatOptions } from "./_util";
-import { maybeParseJSON } from "@/utils";
+import { parseToolArguments } from "./_utils/parseToolArguments";
 
 function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
   const out: OutputResultContent[] = [];
@@ -23,11 +24,13 @@ function formatResult(result: OutputOpenAIChatChoice): OutputResultContent[] {
 
   if (result?.message?.tool_calls) {
     for (const call of result.message.tool_calls) {
+      // Skip malformed entries (null, or no `function`) and keep the valid ones.
+      if (!call?.function) continue;
       out.push({
         functionId: call.id,
         type: "function_use",
         name: call.function.name,
-        input: maybeParseJSON(call.function.arguments),
+        input: parseToolArguments(call.function.arguments),
       });
     }
   }
@@ -39,12 +42,22 @@ export function OutputDeepSeekChat(
   result: DeepSeekResponse,
   _config?: Config<any>
 ) {
+  assertResponseShape(
+    Array.isArray(result?.choices) && result.choices.length > 0,
+    result,
+    {
+      operation: "OutputDeepSeekChat",
+      provider: _config?.provider ?? "deepseek.chat",
+      expected: "a non-empty choices array",
+    }
+  );
+
   const id = result.id;
   const name =
     result.model || _config?.options.model?.default || "deepseek.unknown";
   const created = result.created;
 
-  const [_content, ..._options] = result?.choices || [];
+  const [_content, ..._options] = result.choices;
 
   const stopReason = _content?.finish_reason;
   const content = formatResult(_content);

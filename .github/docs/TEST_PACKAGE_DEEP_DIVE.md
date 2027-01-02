@@ -265,8 +265,8 @@ Why the swap matters: `examples/` consumes `llm-exe` via a file dependency (`"ll
 
 The packed contents differ from the source tree because:
 
-- `files: ["dist"]` in [package.json](../../package.json) line 31-33 restricts publish to `dist/`
-- `build:package` externalizes `jsonschema`, `json-schema-to-ts`, `exponential-backoff`, and the AWS/Smithy modules (see line 46) so they resolve from a consumer's `node_modules`, not bundled in
+- `files: ["dist"]` in [package.json](../../package.json) line 30-32 restricts publish to `dist/`
+- `build:package` externalizes `jsonschema`, `json-schema-to-ts`, `exponential-backoff`, and the AWS/Smithy modules (see line 45), and tsup leaves the remaining `dependencies` (`handlebars`, `uuid`) external by default, so they all resolve from a consumer's `node_modules`, not bundled in
 
 [Back to top](#navigate)
 
@@ -545,7 +545,7 @@ Direct links:
 - Release workflow: [.github/workflows/publish-release.yml](../workflows/publish-release.yml)
 - Examples package: [examples/package.json](../../examples/package.json)
 - Jest examples config: [jest.config.examples.ts](../../jest.config.examples.ts)
-- Build script: see `build:package` in [package.json](../../package.json) line 46
+- Build script: see `build:package` in [package.json](../../package.json) line 45
 - Full architecture doc: [WORKFLOW_ARCHITECTURE.md](WORKFLOW_ARCHITECTURE.md)
 
 [Back to top](#navigate)

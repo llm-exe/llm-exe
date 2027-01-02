@@ -53,7 +53,7 @@ describe("normalizeListLines", () => {
   it("throws parser.parse_failed with reason=empty_input when input is blank", () => {
     try {
       normalizeListLines("   \n\n   ", ctx);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       const err = e as LlmExeError;
@@ -69,7 +69,7 @@ describe("normalizeListLines", () => {
   it("throws parser.parse_failed with reason=mixed_list_markers when markers are inconsistent", () => {
     try {
       normalizeListLines("- marked\nunmarked line\n- also marked", ctx);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       const err = e as LlmExeError;
@@ -84,7 +84,7 @@ describe("normalizeListLines", () => {
   it("propagates the operation and parser identifiers from the supplied context", () => {
     try {
       normalizeListLines("", { operation: "Foo.parse", parser: "foo" });
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       const ctx = (e as LlmExeError).context as Record<string, unknown>;
       expect(ctx.operation).toBe("Foo.parse");

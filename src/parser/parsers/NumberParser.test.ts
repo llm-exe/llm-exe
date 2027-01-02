@@ -76,6 +76,28 @@ describe("llm-exe:parser/NumberParser", () => {
     expect(parser.parse("-3.14")).toEqual(-3.14);
     expect(parser.parse("-1")).toEqual(-1);
   });
+  it.each([
+    ["\u22125", -5],
+    ["The change was \u22123.2%", -3.2],
+    ["\u22121,234.5", -1234.5],
+    ["-$5.00", -5],
+    ["\u2212\u20ac5", -5],
+    ["Balance: -$1,234.50 today", -1234.5],
+    ["$-5.00", -5],
+    ["+$5", 5],
+  ])("keeps the sign of %j", (input, expected) => {
+    expect(new NumberParser().parse(input)).toBe(expected);
+  });
+
+  it.each(["10\u22125", "$5-$10"])(
+    "still treats %j as two numbers",
+    (input) => {
+      expect(() => new NumberParser().parse(input)).toThrow(
+        "Multiple numeric values found in input.",
+      );
+    },
+  );
+
   it("parses negative one from surrounding text", () => {
     const parser = new NumberParser();
     expect(parser.parse("the answer is -1")).toEqual(-1);
@@ -488,5 +510,123 @@ describe("non-finite overflow (invalid_number)", () => {
   it("underflow to zero is finite and returned, not rejected", () => {
     expect(new NumberParser().parse("1e-400")).toBe(0);
     expect(new NumberParser({ match: "exact" }).parse("1e-400")).toBe(0);
+  });
+});
+
+/**
+ * #1040: a number with a unit or another dot attached ("2.5GB", "4.0.1") must
+ * never come back as a truncated prefix ("2", "4.0").
+ */
+describe("numbers with a unit or another dot attached (#1040)", () => {
+  function captureError(fn: () => unknown): LlmExeError {
+    try {
+      fn();
+    } catch (e) {
+      return e as LlmExeError;
+    }
+    throw new Error("expected parse to throw");
+  }
+
+  it.each([
+    "3.5k",
+    "2.5GB",
+    "1.5x faster",
+    "12.75USD",
+    "98.6F",
+    "$2.5M",
+    "-2.5k",
+    "1,234k",
+    "1,234.5k",
+    "1.5e3x",
+    "4.0.1",
+    "version 4.0.1",
+    "192.168.1.1",
+    "10ms",
+  ])("extract mode throws no_numeric_value for %j", (input) => {
+    const err = captureError(() => new NumberParser().parse(input));
+    expect(err).toBeInstanceOf(LlmExeError);
+    expect(err.code).toBe("parser.parse_failed");
+    expect(err.message).toBe("No numeric value found in input.");
+    expect(err.context).toMatchObject({
+      reason: "no_numeric_value",
+      match: "extract",
+    });
+  });
+
+  it.each([
+    "It took 1.5s to process 3 items",
+    "The 2.5GB file has 3 parts",
+    "version 4.0.1 has 3 bugs",
+  ])("still counts the attached number in %j as a value", (input) => {
+    const err = captureError(() => new NumberParser().parse(input));
+    expect(err).toBeInstanceOf(LlmExeError);
+    expect(err.context).toMatchObject({
+      reason: "ambiguous_number",
+      matchCount: 2,
+    });
+  });
+
+  it.each(["5,1000", "1,2345", "12,3456"])(
+    "throws ambiguous_number for %j instead of reading one list item",
+    (input) => {
+      const err = captureError(() => new NumberParser().parse(input));
+      expect(err).toBeInstanceOf(LlmExeError);
+      expect(err.context).toMatchObject({
+        reason: "ambiguous_number",
+        matchCount: 2,
+      });
+    },
+  );
+
+  it.each([
+    ["3.5 k", 3.5],
+    ["2.5 GB", 2.5],
+    ["$2.5", 2.5],
+    ["2.5%", 2.5],
+    ["The value is 3.5.", 3.5],
+    ["Total: 1,234.5, done", 1234.5],
+    ["-1,234.5 units", -1234.5],
+    ["1.5e3.", 1500],
+  ])("still parses %j", (input, expected) => {
+    expect(new NumberParser().parse(input)).toBe(expected);
+  });
+
+  it.each(["2.5GB", "4.0.1", "1,234k"])(
+    "exact mode reports no_numeric_value without an extract hint for %j",
+    (input) => {
+      const err = captureError(() =>
+        new NumberParser({ match: "exact" }).parse(input),
+      );
+      expect(err).toBeInstanceOf(LlmExeError);
+      expect(err.message).toBe("Input is not an exact numeric value.");
+      expect(err.context).toMatchObject({
+        reason: "no_numeric_value",
+        match: "exact",
+      });
+      expect(err.context).not.toHaveProperty("matchCount");
+      expect(err.context).not.toHaveProperty("resolution");
+    },
+  );
+
+  it("exact mode gives no extract hint when an attached number sits next to another", () => {
+    const err = captureError(() =>
+      new NumberParser({ match: "exact" }).parse(
+        "It took 1.5s to process 3 items",
+      ),
+    );
+    expect(err.context).toMatchObject({ reason: "not_exact", matchCount: 2 });
+    expect(err.context).not.toHaveProperty("resolution");
+  });
+});
+
+describe("negative numbers whose sign is not a leading ASCII hyphen (#1095)", () => {
+  it("keeps the sign when it sits between the currency symbol and the digits", () => {
+    expect(new NumberParser().parse("$-5.00")).toBe(-5);
+  });
+
+  it("exact mode rejects a unicode minus instead of dropping it", () => {
+    expect(() => new NumberParser({ match: "exact" }).parse("\u22125")).toThrow(
+      LlmExeError
+    );
   });
 });

@@ -614,7 +614,7 @@ Direct links:
 - Workflow file: [.github/workflows/publish-release.yml](../workflows/publish-release.yml)
 - Composite actions: [actions/setup-node](../actions/setup-node/action.yml), [actions/cache](../actions/cache/action.yml)
 - Publish scripts: [package.json](../../package.json) lines 56-57
-- Build script: [package.json](../../package.json) line 46 (`build:package`)
+- Build script: [package.json](../../package.json) line 45 (`build:package`)
 - Full architecture doc: [WORKFLOW_ARCHITECTURE.md](WORKFLOW_ARCHITECTURE.md)
 
 [Back to top](#navigate)

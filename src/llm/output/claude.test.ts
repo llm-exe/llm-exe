@@ -103,18 +103,12 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
     expect(output.content).toEqual([]);
   });
 
-  it("handles undefined content", () => {
-    const mockWithoutContent = {
-      id: "test-id",
-      model: "claude-3",
-      stop_reason: "stop",
-      usage: {
-        input_tokens: 10,
-        output_tokens: 20,
-      },
-    };
-    const output = OutputAnthropicClaude3Chat(mockWithoutContent as any);
-    expect(output.content).toEqual([]);
+  it("throws when content is missing", () => {
+    expect(() =>
+      OutputAnthropicClaude3Chat({ ...mock, content: undefined } as any)
+    ).toThrow(
+      expect.objectContaining({ code: "llm.invalid_response_shape" })
+    );
   });
 
   it("uses default model name when model is undefined and no config", () => {
@@ -174,6 +168,27 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
   });
 
   describe("malformed and mixed responses", () => {
+    it("skips a null content entry and keeps the valid blocks", () => {
+      const output = OutputAnthropicClaude3Chat({
+        ...mock,
+        content: [
+          null,
+          { type: "text", text: "after" },
+          undefined,
+          { type: "tool_use", id: "tu_1", name: "fn", input: { a: 1 } },
+        ],
+      } as any);
+      expect(output.content).toEqual([
+        { type: "text", text: "after" },
+        {
+          type: "function_use",
+          functionId: "tu_1",
+          name: "fn",
+          input: { a: 1 },
+        },
+      ]);
+    });
+
     it("skips unknown block types (thinking, server_tool_use) and keeps order", () => {
       const output = OutputAnthropicClaude3Chat({
         ...mock,
@@ -202,10 +217,12 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
       ]);
     });
 
-    it("treats null content as empty content", () => {
-      expect(
-        OutputAnthropicClaude3Chat({ ...mock, content: null } as any).content,
-      ).toEqual([]);
+    it("throws when content is null", () => {
+      expect(() =>
+        OutputAnthropicClaude3Chat({ ...mock, content: null } as any)
+      ).toThrow(
+        expect.objectContaining({ code: "llm.invalid_response_shape" })
+      );
     });
 
     it("keeps empty-string text blocks rather than dropping them", () => {
@@ -318,8 +335,7 @@ describe("llm-exe:output/OutputAnthropicClaude3Chat", () => {
       usage: { input_tokens: 1, output_tokens: 1 },
     };
 
-    // Bug: formatResult reads result.type on each entry without a null guard.
-    it.failing("skips a null entry in content and keeps valid blocks", () => {
+    it("skips a null entry in content and keeps valid blocks", () => {
       const out = OutputAnthropicClaude3Chat({
         ...base,
         content: [null, { type: "text", text: "ok" }],

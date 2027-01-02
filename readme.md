@@ -45,16 +45,20 @@ Set your provider's API key in the environment (for example `OPENAI_API_KEY`), o
 
 To try llm-exe without a key, use `useLlm("openai.chat-mock.v1")`. It makes no network call. By default it replies with the fixed text `Hello world from LLM! The input was [...]` (the prompt messages as JSON), which typed parsers can't reliably parse. Pass `mockResponse` to choose the reply, so typed parsers like `json`, `number`, or `boolean` work too: `useLlm("openai.chat-mock.v1", { mockResponse: '{"a":1}' })`.
 
+The examples below use top-level `await`, which needs ESM. In a CommonJS project, wrap them in an async function: `async function main() { /* example */ } main();`.
+
 ## Overview
+
+An **executor** binds a prompt, an LLM, and a parser into one typed async function that you call with `.execute(input)`.
 
 ```ts
 import { useLlm, createChatPrompt, createParser, createLlmExecutor, defineSchema } from "llm-exe";
 
-// Prompt — the generic types the input; `{{input}}` is filled in from execute()
+// Prompt — the generic types the input; `{{{input}}}` is filled in from execute()
 const prompt = createChatPrompt<{ input: string }>(
   "You are a support agent. Help the user."
 );
-prompt.addUserMessage("{{input}}");
+prompt.addUserMessage("{{{input}}}");
 
 // LLM
 const llm = useLlm("openai.gpt-6-luna");
@@ -78,17 +82,34 @@ const result = await executor.execute({ input: "I need help with my order." });
 
 Every key you pass to `execute()` fills the matching `{{...}}` placeholder in the prompt. The parser turns the LLM's text reply into a typed value, and that type becomes the executor's return type.
 
+`defineSchema` also sets `additionalProperties: false` on the top level of your schema. If the reply has a key you didn't list, like `{"answer":"hi","action":"none","extra":1}`, `execute()` throws an `LlmExeError` (code `parser.schema_validation_failed`).
+
 #### Prompt Helpers
 
+Prompt templates use [Handlebars](https://handlebarsjs.com/guide/) syntax. `{{#if x}}...{{else}}...{{/if}}` renders the first block only when `x` is truthy. `{{#each list}}...{{/each}}` repeats its block once per item, and `{{this}}` is the current item.
+
+`{{x}}` HTML-escapes the value, so `What's` reaches the model as `What&#x27;s`. Use triple braces, `{{{x}}}`, to send text exactly as written, or pass `{ noEscape: true }` as the prompt's options to turn escaping off for the whole prompt.
+
 ```ts
-const prompt = createChatPrompt(`
+const prompt = createChatPrompt<{
+  user: { isFirstTime: boolean };
+  topics: string[];
+}>(`
 {{#if user.isFirstTime}}
 Welcome!
 {{else}}
 Welcome back!
 {{/if}}
+Topics:
+{{#each topics}}
+- {{this}}
+{{/each}}
 `);
+
+prompt.format({ user: { isFirstTime: true }, topics: ["billing", "shipping"] });
 ```
+
+The generic (`createChatPrompt<{ ... }>`) is what type-checks the input to `format()` and `execute()`. Without it, any object is accepted: a typo like `usr` compiles and silently renders the `{{else}}` branch. TypeScript can't see typos inside the template string itself, so pass `{ validateInput: "strict" }` as the second argument to throw when the input is missing a variable the template uses. See [Prompt Validation](https://llm-exe.com/prompt/validation.html).
 
 #### Built-In Parsers
 
@@ -201,7 +222,7 @@ Respond with only one of the options.`;
 
 const prompt = createChatPrompt<{ options: string[]; input: string }>(
   instruction
-).addUserMessage("{{input}}"); // placeholder for message content
+).addUserMessage("{{{input}}}"); // placeholder for message content
 
 // 3. Create a parser that ensures a clean match
 const parser = createParser("stringExtract", {

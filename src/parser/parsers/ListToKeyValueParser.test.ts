@@ -43,7 +43,7 @@ describe("llm-exe:parser/ListToKeyValueParser", () => {
     const parser = new ListToKeyValueParser()
     try {
       parser.parse("Name Greg")
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -83,7 +83,7 @@ describe("llm-exe:parser/ListToKeyValueParser", () => {
     const parser = new ListToKeyValueParser()
     try {
       parser.parse(": Greg")
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -113,7 +113,7 @@ describe("llm-exe:parser/ListToKeyValueParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects null input.
       parser.parse(null)
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({
@@ -127,7 +127,7 @@ describe("llm-exe:parser/ListToKeyValueParser", () => {
     try {
       // @ts-expect-error runtime contract: parser rejects array input.
       parser.parse([])
-      fail("Expected an error to be thrown")
+      throw new Error("Expected an error to be thrown")
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError)
       expect((e as LlmExeError).context).toMatchObject({

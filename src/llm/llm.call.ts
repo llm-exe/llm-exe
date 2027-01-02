@@ -1,4 +1,5 @@
 import { get } from "@/utils/modules/get";
+import { safeRequestUrl } from "@/utils/modules/redactSecrets";
 import { apiRequest } from "@/utils/modules/request";
 import { replaceTemplateStringSimple } from "@/utils/modules/replaceTemplateStringSimple";
 import { mapBody } from "@/llm/_utils.mapBody";
@@ -61,7 +62,13 @@ export async function useLlm_call(
     })
   );
 
-  const applyOptions = mapOptions(transformBody, _options, config);
+  const applyOptions = mapOptions(
+    transformBody,
+    _options,
+    config,
+    state.model,
+    state.extraBody,
+  );
 
   // Merge raw provider fields last, before serialization and AWS signing.
   // This is intentionally shallow: an explicit nested object replaces its mapping.
@@ -110,6 +117,22 @@ export async function useLlm_call(
       headers: headers,
       ...(signal ? { signal } : {}),
     });
+    // A JSON null is readable by apiRequest but is not an LLM completion.
+    if (response.data === null) {
+      throw new LlmExeError(
+        "The provider returned null. Check that the endpoint returns a completion.",
+        {
+          code: "llm.invalid_response_shape",
+          context: {
+            operation: "useLlm_call",
+            provider: state.provider,
+            model: state.model,
+            url: safeRequestUrl(url),
+            received: null,
+          },
+        }
+      );
+    }
     return BaseLlmOutput(
       transformResponse(response.data, config, response.headers)
     );

@@ -74,6 +74,14 @@ describe("anthropic config", () => {
         ["claude-opus-5", "high", "high"],
         ["claude-opus-5", "minimal", "low"],
         ["claude-opus-5", "medium", "medium"],
+        // Opus 5.6 and Sonnet 5.6 match via the "claude-opus-5" and
+        // "claude-sonnet-5" prefixes.
+        ["claude-opus-5-6", "high", "high"],
+        ["claude-opus-5-6", "medium", "medium"],
+        ["claude-opus-5-6", "minimal", "low"],
+        ["claude-sonnet-5-6", "high", "high"],
+        ["claude-sonnet-5-6", "medium", "medium"],
+        ["claude-sonnet-5-6", "minimal", "low"],
         ["claude-opus-4-8", "high", "xhigh"],
         ["claude-opus-4-8", "medium", "medium"],
         ["claude-sonnet-5", "high", "high"],
@@ -87,6 +95,9 @@ describe("anthropic config", () => {
         ["claude-fable-5-1", "high", "high"],
         ["claude-fable-5-1", "medium", "medium"],
         ["claude-fable-5-1", "minimal", "low"],
+        ["claude-fable-5-2", "high", "high"],
+        ["claude-fable-5-2", "medium", "medium"],
+        ["claude-fable-5-2", "minimal", "low"],
       ] as const)(
         "%s with effort '%s' should return '%s'",
         (model, effort, expected) => {
@@ -116,10 +127,13 @@ describe("anthropic config", () => {
         // back to the xhigh list above.
         for (const model of [
           "claude-opus-5",
+          "claude-opus-5-6",
           "claude-sonnet-5",
+          "claude-sonnet-5-6",
           "claude-haiku-5-5",
           "claude-fable-5",
           "claude-fable-5-1",
+          "claude-fable-5-2",
         ]) {
           const output: Record<string, any> = {};
           expect(effortTransform("high", { model }, output)).toBe("high");
@@ -413,6 +427,7 @@ describe("anthropic config", () => {
 
   describe("deprecated shorthands still resolve", () => {
     it.each([
+      ["anthropic.claude-opus-4-5", "claude-opus-4-5"],
       ["anthropic.claude-opus-4-6", "claude-opus-4-6"],
       ["anthropic.claude-sonnet-4-5", "claude-sonnet-4-5"],
       ["anthropic.claude-3-7-sonnet", "claude-3-7-sonnet-20250219"],
@@ -427,6 +442,26 @@ describe("anthropic config", () => {
         expect(cfg.options.model.default).toBe(expectedModel);
       }
     );
+  });
+
+  describe("anthropic.claude-opus-4-5 deprecation (retires Jan 22, 2027)", () => {
+    const cfg = anthropic["anthropic.claude-opus-4-5"];
+
+    it("is marked deprecated", () => {
+      expect(cfg.deprecated?.shorthand).toBe("anthropic.claude-opus-4-5");
+    });
+
+    it("message names the retirement date and the replacement shorthand", () => {
+      const message = cfg.deprecated?.message ?? "";
+      expect(message).toContain("January 22, 2027");
+      expect(message).toContain('"anthropic.claude-opus-5-5"');
+    });
+
+    it("points to a replacement shorthand that exists and is not deprecated", () => {
+      const replacement = anthropic["anthropic.claude-opus-5-5"];
+      expect(replacement).toBeDefined();
+      expect(replacement.deprecated).toBeUndefined();
+    });
   });
 
   describe("anthropic.claude-sonnet-4-5 deprecation (retires Nov 30, 2026)", () => {
@@ -451,8 +486,11 @@ describe("anthropic config", () => {
 
   describe("active shorthands", () => {
     it.each([
+      ["anthropic.claude-fable-5-2", "claude-fable-5-2"],
       ["anthropic.claude-fable-5-1", "claude-fable-5-1"],
       ["anthropic.claude-fable-5", "claude-fable-5"],
+      ["anthropic.claude-opus-5-6", "claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5", "claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5", "claude-haiku-5-5"],
@@ -461,7 +499,6 @@ describe("anthropic config", () => {
       ["anthropic.claude-sonnet-5", "claude-sonnet-5"],
       ["anthropic.claude-opus-4-7", "claude-opus-4-7"],
       ["anthropic.claude-sonnet-4-6", "claude-sonnet-4-6"],
-      ["anthropic.claude-opus-4-5", "claude-opus-4-5"],
       ["anthropic.claude-haiku-4-5", "claude-haiku-4-5"],
     ] as const)(
       "%s should resolve to %s",
@@ -570,21 +607,24 @@ describe("anthropic config", () => {
       expect(body.top_k).toBeUndefined();
     });
 
-    it("drops sampling params for claude-fable-5-1 even with no effort set", () => {
-      // Fable 5.1's adaptive thinking is always on, so the sampling params are
-      // invalid regardless of `effort` — the drop must not be conditional on
-      // the effort gate.
-      const body = buildBody({
-        model: "claude-fable-5-1",
-        temperature: 0.7,
-        topP: 0.99,
-        topK: 10,
-      });
-      expect(body.output_config).toBeUndefined();
-      expect(body.temperature).toBeUndefined();
-      expect(body.top_p).toBeUndefined();
-      expect(body.top_k).toBeUndefined();
-    });
+    it.each(["claude-fable-5-1", "claude-fable-5-2"])(
+      "drops sampling params for %s even with no effort set",
+      (model) => {
+        // Fable 5.1 and 5.2 always think adaptively, so the sampling params are
+        // invalid regardless of `effort`. The drop must not be conditional on
+        // the effort gate.
+        const body = buildBody({
+          model,
+          temperature: 0.7,
+          topP: 0.99,
+          topK: 10,
+        });
+        expect(body.output_config).toBeUndefined();
+        expect(body.temperature).toBeUndefined();
+        expect(body.top_p).toBeUndefined();
+        expect(body.top_k).toBeUndefined();
+      },
+    );
 
     it("drops temperature 0 for claude-haiku-5-5 even without effort (any non-1 value is a 400)", () => {
       // Regression: before haiku-5-5 was in the reject list, a deterministic
@@ -741,6 +781,8 @@ describe("anthropic config", () => {
     });
 
     it.each([
+      ["anthropic.claude-opus-5-6", "claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5", "claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5", "claude-haiku-5-5"],
@@ -760,6 +802,8 @@ describe("anthropic config", () => {
     );
 
     it.each([
+      ["anthropic.claude-opus-5-6"],
+      ["anthropic.claude-sonnet-5-6"],
       ["anthropic.claude-opus-5-5"],
       ["anthropic.claude-sonnet-5-5"],
       ["anthropic.claude-haiku-5-5"],
@@ -769,6 +813,7 @@ describe("anthropic config", () => {
       ["anthropic.claude-sonnet-5"],
       ["anthropic.claude-fable-5"],
       ["anthropic.claude-fable-5-1"],
+      ["anthropic.claude-fable-5-2"],
     ] as const)(
       "%s drops all sampling params (model 400s if they are sent)",
       async (shorthand) => {

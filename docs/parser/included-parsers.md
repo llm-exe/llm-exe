@@ -40,6 +40,8 @@ This is an example input message.
 
 :::
 
+Because nothing is checked, a cut-off, filtered or refused reply looks like a success. See [Detecting incomplete replies](/parser/custom#detecting-incomplete-replies).
+
 ## Number Parser
 
 `number`
@@ -67,6 +69,18 @@ The answer is 42.
 
 :::
 
+The parser throws an `LlmExeError` (code `parser.parse_failed`) instead of guessing. In the default `"extract"` mode:
+
+- No number found (`"I don't know"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`.
+- More than one number (`"Between 3 and 5"`, or a comma list like `"1,2,3"` or `"1, 2, 3"`): `Multiple numeric values found in input.` with `context.reason: "ambiguous_number"` and `context.matchCount`.
+- The only number has a unit or another dot attached (`"2.5GB"`, `"10ms"`, `"4.0.1"`): `No numeric value found in input.` with `context.reason: "no_numeric_value"`. The parser never returns part of the number, such as `2` for `"2.5GB"`. A unit after a space (`"2.5 GB"`) parses normally.
+
+In `"exact"` mode, any response that isn't a single bare number throws `Input is not an exact numeric value.` The reason is `"not_exact"` (with `context.matchCount`) when the response contains a number, and `"no_numeric_value"` when it doesn't. When exactly one number is surrounded by text (`"5 dollars"`), the message and `context.resolution` also suggest switching to `"extract"`.
+
+In both modes, an empty or whitespace-only response throws `No numeric value found in input.` with `context.reason: "empty_input"`.
+
+Thousands separators are understood: `"1,234"` parses to `1234`. If you expect several numbers, use [`listToArray`](#list-to-array) or [`json`](#json) instead.
+
 ## Boolean Parser
 
 `boolean`
@@ -74,9 +88,9 @@ Parses a boolean value from the LLM response. Recognizes the literals `true`/`fa
 Returns: boolean
 
 ::: warning Default is `match: "exact"`
-Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
+Unlike the number parser (which defaults to `"extract"`), the boolean parser requires the **entire trimmed response** to be one literal by default. A response like `"Yes."` or `"No, it isn't"` throws `Input is not an exact boolean value.` with `context.reason: "not_exact"`, and when extract mode would find exactly one value, the message and `context.resolution` suggest it. Single letters and digits alone (`"Step 0 failed"`) don't trigger the hint and still throw `No boolean value found in input.` Pass `{ match: "extract" }` to find the boolean inside surrounding text.
 
-In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
+In `"extract"` mode, single letters and digits count as tokens too, so `"Yes, I found 0 issues"` contains both a truthy and a falsy token and throws rather than guessing. If only one such token is present, it is returned even when it isn't meant as an answer: `"Option 1 is better"` returns `true` and `"Step 0 failed"` returns `false`. A letter or digit joined to a word by a hyphen, slash, apostrophe or `.` is part of that word, so `"n/a"`, `"y-axis"` and `"1.5"` contain no token. Ask the model for a bare yes/no answer when you can, and prefer the default `"exact"` mode for that.
 :::
 
 ```ts
@@ -107,9 +121,11 @@ yes
 `stringExtract`
 Use this parser to ensure the response is one of many specific strings you define. This parser does not return the LLM's actual response, but works through the `enum` you provide and looks for a match. When it finds one, it returns the `enum` value, ensuring the response is exactly as expected.
 
-Returns: string
+Returns: the union of your `enum` values (for example `"stop" | "go forward" | "turn left" | "turn right"`)
 
-> **Example Prompt:** <br>You need to reply with one of three options. Either stop, go forward, turn left, turn right.
+The return type is inferred from the `enum` array you pass inline, so no `as const` is needed. If you pass a variable typed as `string[]`, the return type widens to `string`.
+
+> **Example Prompt:** <br>You need to reply with one of four options. Either stop, go forward, turn left, turn right.
 
 ```ts
 const parser = createParser("stringExtract", {
@@ -135,6 +151,28 @@ Go Forward.
 ```
 
 :::
+
+**When it throws.** The parser returns exactly one enum value or throws an `LlmExeError` with code `parser.parse_failed`:
+
+| Situation | Error message | `context.reason` |
+| --- | --- | --- |
+| More than one enum value appears (for example `"stop, then turn left"`) | `Multiple enum values found in input.` | `ambiguous_enum_match` |
+| No enum value appears, or the response is empty | `No matching enum value found in input.` | `no_enum_match` / `empty_input` |
+| `enum` is empty or missing | `No enum values configured.` | `no_enum_values` |
+
+LLMs sometimes hedge ("stop, or maybe turn left"), so handle the error with `try/catch` or an `onError` hook, or tighten the prompt and use `match: "exact"`:
+
+```ts
+import { isLlmExeError } from "llm-exe";
+
+try {
+  const direction = parser.parse("stop, or maybe turn left");
+} catch (error) {
+  if (isLlmExeError(error) && error.code === "parser.parse_failed") {
+    // ask again, or fall back to a default
+  }
+}
+```
 
 ## List to Array
 
@@ -171,6 +209,16 @@ const parser = createParser("listToArray");
 ```
 
 :::
+
+**When it throws.** Either every non-empty line has a list marker or none do, and a single line needs one. Otherwise the parser throws an `LlmExeError` with code `parser.parse_failed` instead of guessing:
+
+| Situation | Error message | `context.reason` |
+| --- | --- | --- |
+| Some lines have a list marker and some don't, such as an intro line before the list (`"Here are your items:\n- eggs\n- milk"`) | `Mixed marked and unmarked list items found.` | `mixed_list_markers` |
+| A single line with no list marker | `Input is not list-like.` | `not_list_like` |
+| The response is empty | `No list items found in input.` | `empty_input` |
+
+LLMs often add an intro line, so ask for the list only, for example: "Reply with only the list. Do not add an introduction or closing text."
 
 ## List to Key/Value[]
 
@@ -209,7 +257,9 @@ Setting Up Your Account: To set up your account, you need to...
 ## Markdown Code Block
 
 `markdownCodeBlock`
-Extracts the **first** code block from the LLM response, including the language identifier. If the response contains no code blocks, returns `{ code: "", language: "" }`. For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+Extracts the code block from the LLM response, including the language identifier. The response must contain exactly one code block: none throws `No markdown code block found.` (`context.reason: "no_code_block"`), and more than one throws `Multiple markdown code blocks found.` (`context.reason: "multiple_code_blocks"`). For extracting all code blocks, see [`markdownCodeBlocks`](#markdown-code-blocks) below.
+
+Both markdown parsers read CommonMark fenced code blocks: fences of three or more backticks or tildes, with `language` set to the first word of the info string (`c++`, or `js` for `js title="a.js"`). A longer fence (four backticks) can wrap a block that itself contains a three-backtick fence. An opening fence with no closing fence throws `Malformed markdown code block.`
 Returns: `{ code: string; language: string; }`
 
 ```ts
@@ -220,7 +270,7 @@ const parser = createParser("markdownCodeBlock");
 
 ```[Output]
 {
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 }
 ```
@@ -240,7 +290,7 @@ function add(a: number, b: number){
 ## Markdown Code Blocks
 
 `markdownCodeBlocks`
-Extracts **all** code blocks from the LLM response, returning them as an array. Use this when the response may contain multiple code blocks. For extracting only the first code block, see [`markdownCodeBlock`](#markdown-code-block) above.
+Extracts **all** code blocks from the LLM response, returning them as an array in source order, or `[]` when there are none. Use this when the response may contain multiple code blocks. For a response with exactly one code block, see [`markdownCodeBlock`](#markdown-code-block) above.
 Returns: `Array<{ code: string; language: string; }>`
 
 ```ts
@@ -251,11 +301,11 @@ const parser = createParser("markdownCodeBlocks");
 
 ```[Output]
 [{
-    "code": "function add(a: number, b: number){\nreturn a + b;\n}",
+    "code": "function add(a: number, b: number){\n    return a + b;\n}\n",
     "language": "typescript"
 },
 {
-    "code": "function subtract(a: number, b: number){\nreturn a - b;\n}",
+    "code": "function subtract(a: number, b: number){\n    return a - b;\n}\n",
     "language": "typescript"
 }]
 ```
@@ -317,7 +367,7 @@ Parses key:value lines (separated by newlines) into a **single flat object**. Ea
 Returns: object (flat key-value pairs)
 
 ::: warning
-This parser produces a single object, not an array. If the LLM output contains duplicate keys, later values overwrite earlier ones. If you need to preserve multiple records with the same keys, use [`listToKeyValue`](#list-to-key-value) instead (which returns an array of `{ key, value }` pairs).
+This parser produces a single object, not an array. If the LLM output contains duplicate keys, it throws `Duplicate key in key/value input.` (`parser.parse_failed`). If you need to preserve multiple records with the same keys, use [`listToKeyValue`](#list-to-key-value) instead (which returns an array of `{ key, value }` pairs).
 :::
 
 > **Example Prompt:** <br>Extract the following information. Reply only with: Color: the color\nName: the name\nType: the type
@@ -331,15 +381,15 @@ Options:
 | --- | --- | --- | --- |
 | `keyTransform` | `"camelCase" \| "preserve"` | `"camelCase"` | How to transform keys. `"camelCase"` converts keys like "First Name" to "firstName". `"preserve"` keeps the original key text (trimmed). |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default. Set to `false` to skip the checks: numeric strings and `"true"`/`"false"` are still converted for `number`/`integer` and `boolean` properties and defaults are applied, but a value that can't be converted stays the original string (`score: high` gives `"high"`), out-of-`enum` values pass through, a missing `required` key is left out, and unknown keys are kept unless the schema sets `additionalProperties: false` (`defineSchema` sets it on the top-level object). |
 
 ::: code-group
 
 ```[Output]
 {
-    "color": "red",
-    "name": "apple",
-    "type": "fruit"
+    "color": "Red",
+    "name": "Apple",
+    "type": "Fruit"
 }
 ```
 
@@ -372,7 +422,7 @@ Options:
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `schema` | `JSONSchema` | `undefined` | Optional JSON Schema to validate and enforce types on the output. Use with [`defineSchema`](/parser/#defineschema) for full type inference. |
-| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default — invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required`). |
+| `validateSchema` | `boolean` | `true` (when `schema` is set) | When a schema is provided, `required` fields and type/constraint checks are enforced by default: invalid or incomplete input throws `parser.schema_validation_failed`. Set to `false` to opt out into filter/default-only behavior (strips unknown keys and applies defaults, but does **not** check `required` or types). See the warning below for what the result can contain. |
 | `match` | `"exact" \| "extract"` | `"exact"` | `"exact"` parses the entire response as JSON. `"extract"` finds one JSON object or array in surrounding text. A bracketed span that isn't valid JSON is skipped whole, so nothing nested inside it is returned: `{name: "x", tags: ["a"]}` throws instead of yielding `["a"]`. |
 
 ::: warning Default is `match: "exact"`
@@ -385,6 +435,14 @@ In `"extract"` mode, a response with more than one JSON object or array (`{"a":1
 
 ::: warning
 Providing a `schema` enforces `required` fields by default. Input missing a required field throws rather than returning a partial object. Defaults are applied **after** validation, so a `default` does not satisfy a `required` field. Pass `validateSchema: false` only if you intentionally want the legacy strip-and-default behavior without `required` enforcement.
+
+With `validateSchema: false`, nothing is checked, so the result can contradict the type inferred from the schema:
+
+- A `number` or `integer` property that isn't a number or numeric string becomes `NaN`, including `null` on a nullable property. `JSON.stringify` prints `NaN` as `null`.
+- Other mistyped or out-of-`enum` values pass through unchanged. Only `"true"`/`"false"` strings on a `boolean` property are converted.
+- A missing `required` key with no `default` is left out.
+- Keys not listed in the schema's `properties` are dropped, even without `additionalProperties: false`.
+- An array root parsed against an `object` schema becomes `{}`, plus any defaults.
 :::
 
 ::: code-group
@@ -396,15 +454,15 @@ Providing a `schema` enforces `required` fields by default. Input missing a requ
 }
 ```
 
-```[Response]
-\`\`\`json
+````[Response]
+```json
 { "name": "Greg", "age": "89" }
-\`\`\`
+```
 
 or
 
-{ \"name\": \"Greg\", \"age\": \"89\" }
-```
+{ "name": "Greg", "age": "89" }
+````
 
 :::
 

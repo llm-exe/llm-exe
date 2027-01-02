@@ -1,4 +1,6 @@
+import { LlmExeError } from "@/errors";
 import { BasePrompt, ChatPrompt } from "@/prompt";
+import { ChatPromptOptions } from "@/types";
 import { assert } from "@/utils/modules/assert";
 
 /**
@@ -307,6 +309,31 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     ]);
   });
 
+  it("keeps a gemini call's signature, and adds no field when there is none", () => {
+    const prompt = new ChatPrompt("Hello");
+    prompt.addFromHistory([
+      {
+        content: null,
+        role: "function_call",
+        function_call: {
+          name: "a",
+          arguments: "{}",
+          id: "1",
+          thoughtSignature: "sig-1",
+        },
+      },
+      {
+        content: null,
+        role: "function_call",
+        function_call: { name: "b", arguments: "{}", id: "2" },
+      },
+    ]);
+
+    const [, signed, unsigned] = prompt.format({}) as any[];
+    expect(signed.function_call.thoughtSignature).toEqual("sig-1");
+    expect(unsigned.function_call).not.toHaveProperty("thoughtSignature");
+  });
+
   it("can add messages from history", () => {
     const prompt = new ChatPrompt("Hello");
 
@@ -387,6 +414,22 @@ describe("llm-exe:prompt/ChatPrompt", () => {
     ]);
   });
 
+  it("keeps tool result ids when formatting a chat history placeholder", async () => {
+    const prompt = new ChatPrompt("Hello").addChatHistoryPlaceholder("chat");
+    const chat = [
+      {
+        role: "function_call",
+        content: null,
+        function_call: { name: "weather", arguments: "{}", id: "call_1" },
+      },
+      { role: "function", name: "weather", content: "sunny", id: "call_1" },
+      { role: "function", name: "legacy", content: "no id" },
+    ];
+
+    expect(prompt.format({ chat }).slice(1)).toStrictEqual(chat);
+    expect((await prompt.formatAsync({ chat })).slice(1)).toStrictEqual(chat);
+  });
+
   it("can add messages from addChatHistoryPlaceholder", () => {
     const prompt = new ChatPrompt("Hello");
 
@@ -450,6 +493,66 @@ describe("llm-exe:prompt/ChatPrompt", () => {
       },
       { content: "Function Output", name: "test_fn", role: "function" },
     ]);
+  });
+
+  describe("addChatHistoryPlaceholder with a non-array value", () => {
+    const originalDebug = process.env.LLM_EXE_DEBUG;
+    let debugSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      process.env.LLM_EXE_DEBUG = "true";
+      debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      debugSpy.mockRestore();
+      if (originalDebug === undefined) {
+        delete process.env.LLM_EXE_DEBUG;
+      } else {
+        process.env.LLM_EXE_DEBUG = originalDebug;
+      }
+    });
+
+    it("skips the placeholder and reports it via debug (format)", () => {
+      const prompt = new ChatPrompt<{ chat: string }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      expect(prompt.format({ chat: "oops" })).toEqual([
+        { role: "system", content: "sys" },
+      ]);
+      expect(debugSpy).toHaveBeenCalledTimes(1);
+      expect(String(debugSpy.mock.calls[0][0])).toContain(
+        'value for key "chat" is string, expected an array of chat messages'
+      );
+    });
+
+    it("skips the placeholder and reports it via debug (formatAsync)", async () => {
+      const prompt = new ChatPrompt<{ chat: number }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      expect(await prompt.formatAsync({ chat: 5 })).toEqual([
+        { role: "system", content: "sys" },
+      ]);
+      expect(debugSpy).toHaveBeenCalledTimes(1);
+      expect(String(debugSpy.mock.calls[0][0])).toContain(
+        'value for key "chat" is number'
+      );
+    });
+
+    it("does not report missing or array values", async () => {
+      const prompt = new ChatPrompt<{ chat?: any }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      prompt.format({});
+      prompt.format({ chat: null });
+      await prompt.formatAsync({ chat: [] });
+      expect(debugSpy).not.toHaveBeenCalled();
+    });
+
+    it("does not log when debug is disabled", () => {
+      delete process.env.LLM_EXE_DEBUG;
+      const prompt = new ChatPrompt<{ chat: string }>("sys");
+      prompt.addChatHistoryPlaceholder("chat");
+      prompt.format({ chat: "oops" });
+      expect(debugSpy).not.toHaveBeenCalled();
+    });
   });
 
   it("can add messages from addChatHistoryPlaceholder with user", () => {
@@ -790,11 +893,10 @@ describe("llm-exe:prompt/ChatPrompt", () => {
   });
 
   it("throws LlmExeError with prompt.missing_input when format() is called with null", () => {
-    const { LlmExeError } = require("@/errors");
     const prompt = new ChatPrompt<{ name: string }>("Hello {{name}}");
     try {
       (prompt as any).format(null);
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e: any) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect(e.code).toBe("prompt.missing_input");
@@ -891,6 +993,76 @@ describe("llm-exe:prompt/ChatPrompt", () => {
       expect(prompt.format({})[1].content).toEqual([
         { type: "text", text: "done" },
         imageBlock,
+      ]);
+    });
+  });
+});
+
+describe("tool results replayed by addFromHistory", () => {
+  const formats: [string, (prompt: ChatPrompt<any>, input: any) => any][] = [
+    ["format", (prompt, input) => prompt.format(input)],
+    ["formatAsync", (prompt, input) => prompt.formatAsync(input)],
+  ];
+
+  function replay(content: any, options?: ChatPromptOptions) {
+    return new ChatPrompt<{ apiNote: string }>(
+      "Answer from the page.",
+      options
+    ).addFromHistory([
+      { role: "function", name: "readPage", id: "call_1", content },
+    ]);
+  }
+
+  describe.each(formats)("%s", (_name, format) => {
+    it.each([
+      ["a variable the input has", "Note: {{apiNote}}"],
+      ["a variable the input doesn't have", "<p>{{ message }}</p>"],
+      ["a block helper", "{{#if apiNote}}yes{{/if}}"],
+      ["a tag that never closes", "Write {{#if user}} to start a block"],
+      ["an escaped tag", "Write \\{{apiNote}} to print it"],
+    ])("sends %s as written", async (_case, content) => {
+      const result = await format(replay(content), { apiNote: "private" });
+      expect(result[1]).toEqual({
+        role: "function",
+        name: "readPage",
+        id: "call_1",
+        content,
+      });
+    });
+
+    it("sends content blocks as written", async () => {
+      const content = [
+        { type: "text", text: "Note: {{apiNote}} {{#if" },
+        { type: "image_url", image_url: { url: "https://example.com/a.png" } },
+      ];
+      const result = await format(replay(content), { apiNote: "private" });
+      expect(result[1].content).toEqual(content);
+    });
+
+    it("sends an empty string for a result with no content", async () => {
+      const result = await format(replay(null), { apiNote: "private" });
+      expect(result[1].content).toBe("");
+    });
+
+    it("doesn't ask for variables a tool result mentions", async () => {
+      const prompt = replay("<p>{{ message }}</p>", {
+        validateInput: "strict",
+      });
+      const result = await format(prompt, { apiNote: "private" });
+      expect(result[1].content).toBe("<p>{{ message }}</p>");
+    });
+
+    it("still renders a tool message added with addFunctionMessage", async () => {
+      const prompt = replay("Raw: {{apiNote}}").addFunctionMessage(
+        "Written: {{apiNote}}",
+        "readPage",
+        "call_2"
+      );
+      const result = await format(prompt, { apiNote: "ok" });
+      expect(result.map((message: any) => message.content)).toEqual([
+        "Answer from the page.",
+        "Raw: {{apiNote}}",
+        "Written: ok",
       ]);
     });
   });

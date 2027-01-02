@@ -16,7 +16,11 @@ describe("Model Identification Functions", () => {
       "gpt-3.5-turbo",
       "o1",
       "o1-advanced",
-      "o3-mini"
+      "o3-mini",
+      "o3",
+      "o3-pro",
+      "o4-mini",
+      "O3-Mini",
     ];
 
     for (const model of models) {
@@ -27,6 +31,12 @@ describe("Model Identification Functions", () => {
 
     it("should return false for unknown models", () => {
       expect(isModelKnownOpenAi({ model: "random-model" })).toBe(false);
+    });
+
+    it("should return false for names that only start with an o-series prefix", () => {
+      expect(isModelKnownOpenAi({ model: "o3mini" })).toBe(false);
+      expect(isModelKnownOpenAi({ model: "o1js" })).toBe(false);
+      expect(isModelKnownOpenAi({ model: "o" })).toBe(false);
     });
   });
 
@@ -118,7 +128,7 @@ describe("Model Identification Functions", () => {
     it("throws LlmExeError with configuration.invalid_provider for unsupported models", () => {
       try {
         guessProviderFromModel({ model: "unsupported-model" });
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("configuration.invalid_provider");

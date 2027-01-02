@@ -31,7 +31,7 @@ describe("removeEmptyFromObject", () => {
     test("throws LlmExeError with template.invalid_helper_arguments for non-objects", () => {
       try {
         removeEmptyFromObject("invalidInput" as any);
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toBe("template.invalid_helper_arguments");
@@ -46,7 +46,7 @@ describe("removeEmptyFromObject", () => {
     test("throws LlmExeError with received='null' for null input", () => {
       try {
         removeEmptyFromObject(null as any);
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         const ctx = (e as LlmExeError).context as Record<string, unknown>;

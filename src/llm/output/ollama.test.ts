@@ -214,4 +214,47 @@ not json
       expect(output.options).toEqual([]);
     });
   });
+
+  describe("usage and timestamp fallbacks", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("reports zero usage when the done line has no eval counts", () => {
+      const raw = `{"model":"m","created_at":"2025-03-08T16:58:04Z","message":{"role":"assistant","content":"hi"},"done_reason":"stop","done":true}`;
+      const output = OutputOllamaChat(raw);
+      expect(output.usage).toEqual({
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+      });
+    });
+
+    it("keeps explicit zero eval counts and sums partial counts", () => {
+      const raw = `{"model":"m","created_at":"2025-03-08T16:58:04Z","message":{"role":"assistant","content":"hi"},"done_reason":"stop","done":true,"prompt_eval_count":0,"eval_count":7}`;
+      const output = OutputOllamaChat(raw);
+      expect(output.usage).toEqual({
+        input_tokens: 0,
+        output_tokens: 7,
+        total_tokens: 7,
+      });
+    });
+
+    it("falls back to the current time and an ISO id when created_at is missing", () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-01-02T03:04:05.000Z"));
+      const raw = `{"model":"m","message":{"role":"assistant","content":"hi"},"done_reason":"stop","done":true}`;
+      const output = OutputOllamaChat(raw);
+      expect(output.created).toBe(Date.parse("2026-01-02T03:04:05.000Z"));
+      expect(output.id).toBe("m.2026-01-02T03:04:05.000Z");
+      expect(Number.isNaN(output.created)).toBe(false);
+    });
+
+    it("falls back to the current time when created_at is unparseable", () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-01-02T03:04:05.000Z"));
+      const raw = `{"model":"m","created_at":"not-a-date","message":{"role":"assistant","content":"hi"},"done_reason":"stop","done":true}`;
+      const output = OutputOllamaChat(raw);
+      expect(output.created).toBe(Date.parse("2026-01-02T03:04:05.000Z"));
+      expect(output.id).toBe("m.2026-01-02T03:04:05.000Z");
+    });
+  });
 });

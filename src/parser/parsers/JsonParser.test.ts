@@ -101,6 +101,9 @@ describe("llm-exe:parser/JsonParser", () => {
       expect((e as LlmExeError).message).toEqual(
         "instance.n is not of a type(s) number",
       );
+      expect((e as LlmExeError).context?.reason).toBe(
+        "schema_validation_failed",
+      );
       expect((e as LlmExeError).context?.schemaErrors).toEqual([
         "instance.n is not of a type(s) number",
         "instance.meta.score is not of a type(s) number",
@@ -119,7 +122,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser({ schema });
     try {
       parser.parse(JSON.stringify({ age: 25 }));
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual(
@@ -158,7 +161,7 @@ describe("llm-exe:parser/JsonParser", () => {
     expect(() => parser.parse("{}")).toThrow(LlmExeError);
     try {
       parser.parse("{}");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect((e as LlmExeError).code).toEqual(
         "parser.schema_validation_failed",
@@ -243,7 +246,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser();
     try {
       parser.parse("This is not JSON at all");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -341,7 +344,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser();
     try {
       parser.parse("");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -357,7 +360,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser();
     try {
       parser.parse("42");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toEqual({
@@ -374,7 +377,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser();
     try {
       parser.parse("null");
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).context).toMatchObject({
@@ -429,7 +432,7 @@ describe("llm-exe:parser/JsonParser", () => {
       const parser = new JsonParser({ match: "extract" });
       try {
         parser.parse('First: {"a":1}. Second: {"b":2}.');
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).context).toMatchObject({
@@ -444,7 +447,7 @@ describe("llm-exe:parser/JsonParser", () => {
       const parser = new JsonParser({ match: "extract" });
       try {
         parser.parse("not json");
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).context).toMatchObject({
@@ -476,7 +479,7 @@ describe("llm-exe:parser/JsonParser", () => {
     const parser = new JsonParser();
     try {
       parser.parse('```ts\n{"name":"Greg"}\n```');
-      fail("Expected an error to be thrown");
+      throw new Error("Expected an error to be thrown");
     } catch (e) {
       expect(e).toBeInstanceOf(LlmExeError);
       expect((e as LlmExeError).code).toEqual("parser.parse_failed");
@@ -593,7 +596,7 @@ describe("llm-exe:parser/JsonParser", () => {
       const parser = new JsonParser({ schema });
       try {
         parser.parse('{"age": 25}');
-        fail("Expected an error to be thrown");
+        throw new Error("Expected an error to be thrown");
       } catch (e) {
         expect(e).toBeInstanceOf(LlmExeError);
         expect((e as LlmExeError).code).toEqual(
@@ -627,6 +630,79 @@ describe("llm-exe:parser/JsonParser", () => {
     it("accepts input that satisfies the required field by default", () => {
       const parser = new JsonParser({ schema });
       expect(parser.parse('{"name": "Greg"}')).toEqual({ name: "Greg" });
+    });
+  });
+
+  // Issue #1052: pins the validateSchema: false caveats documented on
+  // JsonParser.parse. The result can contradict FromSchema<S>.
+  describe("issue #1052: validateSchema: false result may not match the schema type", () => {
+    const schema = defineSchema({
+      type: "object",
+      properties: {
+        score: { type: "number" },
+        label: { type: "string", enum: ["pos", "neg"] },
+      },
+      required: ["score", "label"],
+      additionalProperties: false,
+    });
+
+    it("turns a non-numeric number value into NaN and passes an out-of-enum value through", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      const result = parser.parse('{"score":"high","label":"meh"}');
+      expect(result).toEqual({ score: NaN, label: "meh" });
+      expect(JSON.stringify(result)).toBe('{"score":null,"label":"meh"}');
+    });
+
+    it("leaves out a missing required key", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      expect(parser.parse('{"score":1}')).toEqual({ score: 1 });
+    });
+
+    it("turns an array root into {} for an object schema", () => {
+      const parser = new JsonParser({ schema, validateSchema: false });
+      expect(parser.parse("[1,2]")).toEqual({});
+    });
+
+    it("keeps defaults when an array root is parsed against an object schema", () => {
+      const withDefault = defineSchema({
+        type: "object",
+        properties: { label: { type: "string", default: "pos" } },
+      });
+      const parser = new JsonParser({
+        schema: withDefault,
+        validateSchema: false,
+      });
+      expect(parser.parse("[1,2]")).toEqual({ label: "pos" });
+    });
+
+    it("turns null on a nullable number property into NaN", () => {
+      const nullable = defineSchema({
+        type: "object",
+        properties: { score: { type: ["number", "null"] } },
+      });
+      const parser = new JsonParser({ schema: nullable, validateSchema: false });
+      expect(parser.parse('{"score":null}')).toEqual({ score: NaN });
+    });
+
+    it("drops keys not in properties even without additionalProperties: false", () => {
+      // defineSchema always sets additionalProperties: false, so use a plain schema.
+      const openSchema = {
+        type: "object",
+        properties: { score: { type: "number" } },
+      } as const;
+      const parser = new JsonParser({ schema: openSchema, validateSchema: false });
+      expect(parser.parse('{"score":1,"extra":"x"}')).toEqual({ score: 1 });
+    });
+
+    it("rejects all three issue inputs when validation is on (default)", () => {
+      const parser = new JsonParser({ schema });
+      for (const input of [
+        '{"score":"high","label":"meh"}',
+        '{"score":1}',
+        "[1,2]",
+      ]) {
+        expect(() => parser.parse(input)).toThrow(LlmExeError);
+      }
     });
   });
 
